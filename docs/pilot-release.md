@@ -46,3 +46,5 @@ Run scripts/pilot-ops.mjs only in a private terminal with SUPABASE_URL and SUPAB
 ## Sign-off
 
 Do not take live payments, advertise unattended billing, or distribute printed codes before the staging gates pass. The local dry run is evidence for implementation review only. The original baseline and acceptance matrix remain in docs/launch-plan.md.
+
+After a production build, run `python tests/pilot/offline.py` with Playwright and Chromium. The test serves the compiled assets on loopback, installs the production service worker, disconnects the browser and verifies the offline page on a menu navigation.

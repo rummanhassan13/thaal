@@ -16,6 +16,7 @@ export default defineConfig({
   vite: {
     plugins: [
       VitePWA({
+        outDir: ".output/public",
         strategies: "generateSW",
         registerType: "autoUpdate",
         injectRegister: null, // src/lib/pwa.ts is the only registrar (guards preview/dev)
@@ -30,8 +31,8 @@ export default defineConfig({
             {
               // HTML: always try the network; fall back to the branded offline page.
               urlPattern: ({ request, url }) => request.mode === "navigate" && !url.pathname.startsWith("/~oauth"),
-              handler: "NetworkFirst",
-              options: { cacheName: "pages", networkTimeoutSeconds: 4, expiration: { maxEntries: 30 }, precacheFallback: { fallbackURL: "offline.html" } },
+              handler: "NetworkOnly",
+              options: { precacheFallback: { fallbackURL: "offline.html" } },
             },
             {
               urlPattern: ({ url }) => url.hostname === "images.unsplash.com",
