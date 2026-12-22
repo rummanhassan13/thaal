@@ -201,6 +201,8 @@ export function Ticket({
   onPaid: () => void;
 }) {
   const [confirm, setConfirm] = useState(false);
+  const [reason, setReason] = useState("");
+  const [settle, setSettle] = useState(false);
   const next = nextStatus(order.status);
   const mins = (now - new Date(order.created_at).getTime()) / 60000;
   const late = order.status !== "served" && mins >= 15;
@@ -212,13 +214,13 @@ export function Ticket({
       exit={{ opacity: 0, scale: 0.97 }}
       transition={{ type: "spring", stiffness: 420, damping: 34 }}
       className={cn(
-        "rounded-lg border bg-card transition-colors duration-1000",
+        "rounded-lg border bg-card transition-colors duration-1000 [overflow-wrap:anywhere]",
         fresh ? "border-marigold bg-marigold/10" : "border-hairline",
-        big ? "p-5" : "p-4",
+        big ? "p-5" : "p-3.5",
       )}
       aria-label={`Order for ${order.table_label ? `table ${order.table_label}` : "counter"}`}
     >
-      <header className="flex items-baseline justify-between gap-3">
+      <header className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
         <h3 className={cn("font-display leading-none", big ? "text-4xl" : "text-2xl")}>
           {order.table_label ? `Table ${order.table_label}` : "Counter"}
         </h3>
@@ -233,11 +235,12 @@ export function Ticket({
           {timeAgo(order.created_at, now)}
         </span>
       </header>
+      <p className="mt-1 font-mono text-xs text-muted-foreground">#{order.id.slice(0, 6)}</p>
       <ul className={cn("mt-3 space-y-2", big ? "text-xl" : "text-sm")}>
         {order.order_items.map((it) => (
           <li key={it.id}>
             <p>
-              <span className="font-medium tabular-nums">{it.qty}×</span> {it.name}
+              <span className="font-bold tabular-nums">{it.qty}×</span> {it.name}
             </p>
             {it.addons?.length > 0 && (
               <p className={cn("pl-6 text-muted-foreground", big ? "text-base" : "text-xs")}>
@@ -245,7 +248,12 @@ export function Ticket({
               </p>
             )}
             {it.note && (
-              <p className={cn("pl-6 italic text-highlight", big ? "text-base" : "text-xs")}>
+              <p
+                className={cn(
+                  "mt-1 rounded-md bg-marigold/10 px-2 py-1 font-medium text-highlight",
+                  big ? "text-base" : "text-xs",
+                )}
+              >
                 “{it.note}”
               </p>
             )}
@@ -259,7 +267,7 @@ export function Ticket({
       )}
       <div
         className={cn(
-          "mt-4 flex items-center justify-between border-t border-hairline pt-3",
+          "mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3",
           big ? "text-base" : "text-xs",
         )}
       >
@@ -288,52 +296,97 @@ export function Ticket({
           {advanceLabel(order.status)}
         </button>
       )}
-      <div className={cn("mt-2 flex items-center justify-between", big ? "text-sm" : "text-xs")}>
-        {canMarkPaid(order) ? (
-          <button
-            type="button"
-            onClick={onPaid}
-            className="py-2 underline underline-offset-4 hover:text-highlight"
+      {canMarkPaid(order) && !confirm && settle && (
+        <div className="mt-3 rounded-lg bg-mist p-3 text-sm">
+          <p>Received {formatPrice(Number(order.total), currency)} at the counter?</p>
+          <div className="flex flex-wrap items-center justify-between gap-1">
+            <button className="min-h-11 underline" onClick={() => setSettle(false)}>
+              Back
+            </button>
+            <button
+              className="min-h-11 font-semibold text-teal-ink"
+              onClick={() => {
+                setSettle(false);
+                onPaid();
+              }}
+            >
+              Confirm paid
+            </button>
+          </div>
+        </div>
+      )}
+      {order.payment_status === "unpaid" &&
+        !settle &&
+        (confirm && onCancel && order.status !== "served" ? (
+          <form
+            className="mt-3 border-t border-hairline pt-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (reason.trim().length < 3) return;
+              onCancel(reason.trim());
+              setConfirm(false);
+              setReason("");
+            }}
           >
-            Mark paid
-          </button>
-        ) : (
-          <span />
-        )}
-        {onCancel &&
-          order.payment_status === "unpaid" &&
-          order.status !== "served" &&
-          (confirm ? (
-            <span className="flex gap-3">
-              <button
-                type="button"
-                onClick={() => setConfirm(false)}
-                className="py-2 text-muted-foreground"
-              >
-                Keep
-              </button>
+            <label className="text-sm">
+              Reason for cancellation
+              <input
+                required
+                minLength={3}
+                maxLength={200}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                className="mt-2 w-full rounded-md border bg-background p-2"
+                placeholder="e.g. Wrong table"
+              />
+            </label>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
               <button
                 type="button"
                 onClick={() => {
-                  const reason = prompt("Cancellation reason (3–200 characters)")?.trim();
-                  if (reason && reason.length >= 3 && reason.length <= 200) onCancel(reason);
-                  else if (reason) toast.error("Enter 3–200 characters.");
+                  setConfirm(false);
+                  setReason("");
                 }}
-                className="py-2 font-medium text-alert"
+                className="min-h-11"
+              >
+                Keep order
+              </button>
+              <button
+                type="submit"
+                disabled={reason.trim().length < 3}
+                className="min-h-11 font-semibold text-alert disabled:opacity-50"
               >
                 Yes, cancel
               </button>
-            </span>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setConfirm(true)}
-              className="py-2 text-muted-foreground hover:text-foreground"
-            >
-              Cancel order
-            </button>
-          ))}
-      </div>
+            </div>
+          </form>
+        ) : (
+          <div
+            className={cn(
+              "mt-1 flex flex-wrap items-center justify-between gap-1",
+              big ? "text-base" : "text-sm",
+            )}
+          >
+            {canMarkPaid(order) && (
+              <button
+                type="button"
+                onClick={() => setSettle(true)}
+                className="min-h-11 underline underline-offset-4"
+              >
+                Mark paid
+              </button>
+            )}
+            {onCancel && order.status !== "served" && (
+              <button
+                type="button"
+                onClick={() => setConfirm(true)}
+                className="min-h-11 text-muted-foreground hover:text-alert"
+              >
+                Cancel order
+              </button>
+            )}
+          </div>
+        ))}
     </motion.article>
   );
 }
@@ -361,7 +414,7 @@ export function ServiceFeed({
   return (
     <div>
       {!unavailable && open.length === 0 && (
-        <p className="py-4 text-sm text-muted-foreground">No one's waving. All good.</p>
+        <p className="py-4 text-sm text-muted-foreground">No open table requests</p>
       )}
       <ul className="space-y-2">
         <AnimatePresence initial={false}>

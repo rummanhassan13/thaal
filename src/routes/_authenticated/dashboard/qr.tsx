@@ -181,8 +181,17 @@ function QrPage() {
     <div className="max-w-5xl">
       <p className="eyebrow">QR codes{branch ? ` · ${branch.name}` : ""}</p>
       <h1 className="mt-3 text-5xl leading-none md:text-6xl">
-        {pro ? "Scan, browse, order." : "Scan and browse."}
+        {pro ? "Menu & table codes" : "Your menu QR code"}
       </h1>
+      {!restaurant.published && (
+        <p className="mt-5 rounded-lg border border-marigold/50 bg-marigold/10 p-4 text-sm">
+          Your menu is still a draft.{" "}
+          <Link className="underline" to="/dashboard/profile">
+            Publish it
+          </Link>{" "}
+          before testing or sharing these codes.
+        </p>
+      )}
       {origin && (
         <p className="mt-3 break-words text-sm text-muted-foreground">
           Codes link to <strong>{origin}</strong>. Confirm this is your public site and test a scan

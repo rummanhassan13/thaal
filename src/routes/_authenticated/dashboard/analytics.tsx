@@ -127,7 +127,7 @@ function AnalyticsPage() {
     return (
       <div className="max-w-2xl">
         <p className="eyebrow">Analytics</p>
-        <h1 className="mt-3 text-5xl md:text-6xl">Know your rush hour.</h1>
+        <h1 className="mt-3 text-5xl md:text-6xl">Order analytics</h1>
         <p className="mt-5 text-lg text-muted-foreground">
           See scans, orders, order value, busiest hours and which dishes people look at but don't
           order. Analytics comes with Pro.
@@ -149,7 +149,7 @@ function AnalyticsPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="eyebrow">Analytics{branch ? ` · ${branch.name}` : ""}</p>
-          <h1 className="mt-3 text-5xl md:text-6xl">How it's going.</h1>
+          <h1 className="mt-3 text-5xl md:text-6xl">Sales & activity</h1>
         </div>
         <PillGroup<Range>
           id="an-range"
@@ -269,7 +269,7 @@ function AnalyticsPage() {
             ]}
           />
         </div>
-        <div className="-mx-5 mt-6 overflow-x-auto px-5">
+        <div className="mt-6 overflow-x-auto">
           <div className="grid min-w-[640px] grid-cols-[36px_repeat(24,minmax(0,1fr))] gap-[3px] text-[10px] text-muted-foreground">
             <span />
             {Array.from({ length: 24 }, (_, h) => (

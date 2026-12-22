@@ -1,6 +1,7 @@
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { AnimatePresence, motion, useDragControls } from "framer-motion";
+import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export const buttonVariants = cva(
@@ -22,8 +23,7 @@ export const buttonVariants = cva(
 );
 
 export interface ButtonProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement>,
-    VariantProps<typeof buttonVariants> {}
+  extends React.ButtonHTMLAttributes<HTMLButtonElement>, VariantProps<typeof buttonVariants> {}
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant, size, ...props }, ref) => (
@@ -34,7 +34,12 @@ Button.displayName = "Button";
 
 /** Pill group with a gliding active indicator (layoutId). */
 export function PillGroup<T extends string>({
-  items, value, onChange, id = "pill", className, size = "md",
+  items,
+  value,
+  onChange,
+  id = "pill",
+  className,
+  size = "md",
 }: {
   items: { value: T; label: string }[];
   value: T;
@@ -48,13 +53,17 @@ export function PillGroup<T extends string>({
       {items.map((it) => {
         const active = it.value === value;
         return (
-          <button type="button"
+          <button
+            type="button"
+            aria-pressed={active}
             key={it.value}
             onClick={() => onChange(it.value)}
             className={cn(
               "relative shrink-0 rounded-full transition-colors",
-              size === "sm" ? "px-3 py-1 text-[11px]" : "px-4 py-1.5 text-sm",
-              active ? "font-medium text-accent-foreground" : "text-muted-foreground hover:text-foreground",
+              size === "sm" ? "min-h-9 px-3 py-1 text-xs" : "min-h-10 px-4 py-1.5 text-sm",
+              active
+                ? "font-medium text-accent-foreground"
+                : "text-muted-foreground hover:text-foreground",
             )}
           >
             {active && (
@@ -73,7 +82,15 @@ export function PillGroup<T extends string>({
 }
 
 export function Pill({ className, ...p }: React.HTMLAttributes<HTMLSpanElement>) {
-  return <span className={cn("inline-flex items-center rounded-full border border-hairline px-3 py-1 text-xs", className)} {...p} />;
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center rounded-full border border-hairline px-3 py-1 text-xs",
+        className,
+      )}
+      {...p}
+    />
+  );
 }
 
 const tagStyles = {
@@ -82,19 +99,51 @@ const tagStyles = {
   neutral: "text-muted-foreground border-hairline",
   soldout: "bg-alert text-paper border-alert",
 };
-export function Tag({ kind = "neutral", className, children }: { kind?: keyof typeof tagStyles; className?: string; children: React.ReactNode }) {
+export function Tag({
+  kind = "neutral",
+  className,
+  children,
+}: {
+  kind?: keyof typeof tagStyles;
+  className?: string;
+  children: React.ReactNode;
+}) {
   return (
-    <span className={cn("inline-flex items-center rounded-full border px-2 py-[1px] text-[10px] font-medium uppercase tracking-wider", tagStyles[kind], className)}>
+    <span
+      className={cn(
+        "inline-flex items-center rounded-full border px-2 py-[1px] text-[10px] font-medium uppercase tracking-wider",
+        tagStyles[kind],
+        className,
+      )}
+    >
       {children}
     </span>
   );
 }
 
 export function Divider({ className, vertical }: { className?: string; vertical?: boolean }) {
-  return <div role="separator" className={cn(vertical ? "w-px self-stretch bg-hairline" : "h-px w-full bg-hairline", className)} />;
+  return (
+    <div
+      role="separator"
+      className={cn(
+        vertical ? "w-px self-stretch bg-hairline" : "h-px w-full bg-hairline",
+        className,
+      )}
+    />
+  );
 }
 
-export function SectionHeading({ eyebrow, title, children, className }: { eyebrow?: string; title: React.ReactNode; children?: React.ReactNode; className?: string }) {
+export function SectionHeading({
+  eyebrow,
+  title,
+  children,
+  className,
+}: {
+  eyebrow?: string;
+  title: React.ReactNode;
+  children?: React.ReactNode;
+  className?: string;
+}) {
   return (
     <div className={cn("max-w-2xl", className)}>
       {eyebrow && <p className="eyebrow mb-5">{eyebrow}</p>}
@@ -104,29 +153,38 @@ export function SectionHeading({ eyebrow, title, children, className }: { eyebro
   );
 }
 
-export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement> & { label?: string }>(
-  ({ className, label, id, ...props }, ref) => {
-    const auto = React.useId();
-    const inputId = id ?? auto;
-    return (
-      <label htmlFor={inputId} className="block">
-        {label && <span className="mb-1.5 block text-xs text-muted-foreground">{label}</span>}
-        <input
-          ref={ref}
-          id={inputId}
-          className={cn(
-            "h-11 w-full rounded-lg border border-input bg-card px-3.5 text-sm placeholder:text-muted-foreground/70 focus:border-ink focus:outline-none",
-            className,
-          )}
-          {...props}
-        />
-      </label>
-    );
-  },
-);
+export const Input = React.forwardRef<
+  HTMLInputElement,
+  React.InputHTMLAttributes<HTMLInputElement> & { label?: string }
+>(({ className, label, id, ...props }, ref) => {
+  const auto = React.useId();
+  const inputId = id ?? auto;
+  return (
+    <label htmlFor={inputId} className="block">
+      {label && <span className="mb-1.5 block text-xs text-muted-foreground">{label}</span>}
+      <input
+        ref={ref}
+        id={inputId}
+        className={cn(
+          "h-11 w-full rounded-lg border border-ink/30 bg-card px-3.5 text-base md:text-sm placeholder:text-muted-foreground/70 focus:border-ink focus:outline-none",
+          className,
+        )}
+        {...props}
+      />
+    </label>
+  );
+});
 Input.displayName = "Input";
 
-export function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label?: string }) {
+export function Toggle({
+  checked,
+  onChange,
+  label,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  label?: string;
+}) {
   return (
     <button
       type="button"
@@ -134,7 +192,10 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
       aria-checked={checked}
       aria-label={label}
       onClick={() => onChange(!checked)}
-      className={cn("relative h-6 w-10 rounded-full transition-colors", checked ? "bg-marigold" : "bg-mist-deep")}
+      className={cn(
+        "relative h-6 w-10 rounded-full transition-colors",
+        checked ? "bg-marigold" : "bg-mist-deep",
+      )}
     >
       <motion.span
         className="absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-paper"
@@ -146,41 +207,122 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
 }
 
 /** Spring bottom sheet; drag the handle down to dismiss. `contained` positions it inside a relative parent (e.g. phone mockup). */
-export function BottomSheet({ open, onClose, children, contained, label, className }: {
-  open: boolean; onClose: () => void; children: React.ReactNode; contained?: boolean; label?: string | undefined; className?: string;
+export function BottomSheet({
+  open,
+  onClose,
+  children,
+  contained,
+  label,
+  className,
+}: {
+  open: boolean;
+  onClose: () => void;
+  children: React.ReactNode;
+  contained?: boolean;
+  label?: string | undefined;
+  className?: string;
 }) {
   const pos = contained ? "absolute" : "fixed";
   const controls = useDragControls();
+  const panel = React.useRef<HTMLDivElement>(null);
+  const close = React.useRef(onClose);
   React.useEffect(() => {
-    if (!open || contained) return;
+    close.current = onClose;
+  }, [onClose]);
+  React.useEffect(() => {
+    const dialog = panel.current;
+    if (!open || contained || !dialog) return;
+    const before = document.activeElement;
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => { document.body.style.overflow = prev; window.removeEventListener("keydown", onKey); };
-  }, [open, contained, onClose]);
+    if (!dialog.contains(before)) dialog.focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || !dialog.contains(document.activeElement)) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        close.current();
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const focusable = Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          "a[href],button,input,select,textarea,summary,[tabindex]",
+        ),
+      ).filter((el) => !el.matches(":disabled") && el.tabIndex >= 0 && el.getClientRects().length);
+      const first = focusable[0] ?? dialog;
+      const last = focusable.at(-1) ?? dialog;
+      if (
+        document.activeElement === dialog ||
+        document.activeElement === (e.shiftKey ? first : last)
+      ) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      document.removeEventListener("keydown", onKey);
+      if (
+        before instanceof HTMLElement &&
+        before.isConnected &&
+        (document.activeElement === document.body || dialog.contains(document.activeElement))
+      )
+        before.focus({ preventScroll: true });
+    };
+  }, [open, contained]);
   return (
     <AnimatePresence>
       {open && (
         <>
           <motion.div
             className={cn(pos, "inset-0 z-40 bg-ink/40")}
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
             onClick={onClose}
           />
           <motion.div
-            role="dialog" aria-modal="true" aria-label={label}
-            className={cn(pos, "inset-x-0 bottom-0 z-50 mx-auto flex max-h-[92dvh] max-w-md flex-col rounded-t-xl bg-background text-foreground", className)}
-            initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }}
+            ref={panel}
+            tabIndex={-1}
+            role="dialog"
+            aria-modal={!contained}
+            aria-label={label ?? "Details"}
+            className={cn(
+              pos,
+              "inset-x-0 bottom-0 z-50 mx-auto flex max-h-[92dvh] max-w-md flex-col rounded-t-3xl bg-background text-foreground shadow-2xl focus:outline-none",
+              className,
+            )}
+            initial={{ y: "100%" }}
+            animate={{ y: 0 }}
+            exit={{ y: "100%" }}
             transition={{ type: "spring", stiffness: 380, damping: 36 }}
-            drag="y" dragListener={false} dragControls={controls}
-            dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.6 }}
+            drag="y"
+            dragListener={false}
+            dragControls={controls}
+            dragConstraints={{ top: 0, bottom: 0 }}
+            dragElastic={{ top: 0, bottom: 0.6 }}
             onDragEnd={(_, i) => (i.offset.y > 80 || i.velocity.y > 500) && onClose()}
           >
-            <div onPointerDown={(e) => controls.start(e)} className="flex shrink-0 cursor-grab touch-none justify-center pt-3 pb-3">
-              <div className="h-1 w-9 rounded-full bg-mist-deep" />
+            <div className="relative flex shrink-0 items-center justify-center">
+              <div
+                onPointerDown={(e) => controls.start(e)}
+                className="flex w-2/3 cursor-grab touch-none justify-center py-5"
+              >
+                <div className="h-1 w-9 rounded-full bg-mist-deep" />
+              </div>
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={onClose}
+                className="absolute right-1 grid size-11 place-items-center rounded-full text-muted-foreground hover:bg-mist"
+              >
+                <X size={19} />
+              </button>
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-7">{children}</div>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(1.75rem,env(safe-area-inset-bottom))]">
+              {children}
+            </div>
           </motion.div>
         </>
       )}

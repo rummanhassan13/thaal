@@ -13,12 +13,15 @@ export const Route = createFileRoute("/login")({
   }),
   validateSearch: z.object({
     redirect: z.string().optional(),
-    reset: z.coerce.string().optional(),
+    reset: z
+      .union([z.literal(1), z.literal("1")])
+      .optional()
+      .catch(undefined),
   }),
   component: LoginPage,
 });
 
 function LoginPage() {
   const { redirect, reset } = Route.useSearch();
-  return <AuthCard mode="login" reset={reset === "1"} redirectTo={redirect} />;
+  return <AuthCard mode="login" reset={reset === 1 || reset === "1"} redirectTo={redirect} />;
 }

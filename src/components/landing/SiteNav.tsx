@@ -2,32 +2,89 @@ import { Link } from "@tanstack/react-router";
 import { Wordmark } from "@/components/thaal/Logo";
 import { buttonVariants } from "@/components/thaal/primitives";
 
+import { Menu, X } from "lucide-react";
+import { useState } from "react";
 export function SiteNav() {
+  const [open, setOpen] = useState(false);
+  const links = [
+    ["how", "How it works"],
+    ["pricing", "Pricing"],
+    ["questions", "FAQ"],
+  ];
   return (
-    <header className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5 md:px-10">
-      <Wordmark withMark />
-      <nav className="flex items-center gap-6 text-sm">
-        <a href="#how" className="hidden text-muted-foreground hover:text-foreground md:inline">
-          How it works
-        </a>
-        <a href="#pricing" className="hidden text-muted-foreground hover:text-foreground md:inline">
-          Pricing
-        </a>
-        <Link to="/login" className="text-muted-foreground hover:text-foreground">
+    <header
+      className="site-width relative z-20 flex h-[4.75rem] items-center justify-between border-b border-hairline md:h-[5.5rem]"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+      }}
+      onKeyDown={(e) => {
+        if (open && e.key === "Escape") {
+          setOpen(false);
+          document.getElementById("nav-trigger")?.focus();
+        }
+      }}
+    >
+      <Wordmark withMark className="text-[1.7rem] md:text-3xl" />
+      <nav
+        aria-label="Product"
+        className="hidden items-center gap-9 text-[15px] font-semibold md:flex"
+      >
+        {links.map(([key, label]) => (
+          <a key={key} href={"#" + key} className="py-3 hover:underline hover:underline-offset-4">
+            {label}
+          </a>
+        ))}
+      </nav>
+      <div className="flex items-center gap-3 md:gap-7">
+        <Link className="py-3 text-[15px] font-semibold hover:underline" to="/login">
           Log in
         </Link>
-        <Link to="/signup" className={buttonVariants({ variant: "ink", size: "sm" })}>
-          Create your menu
+        <Link
+          to="/signup"
+          className="hidden h-11 items-center rounded-full bg-ink px-6 font-semibold text-paper hover:bg-ink-hover md:inline-flex"
+        >
+          Start free
         </Link>
-      </nav>
+        <button
+          type="button"
+          className="grid size-11 place-items-center rounded-full border border-ink/20 md:hidden"
+          id="nav-trigger"
+          aria-label="Navigation"
+          aria-controls="mobile-nav"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          {open ? <X size={20} /> : <Menu size={20} />}
+        </button>
+      </div>
+      {open && (
+        <nav
+          aria-label="Mobile"
+          id="mobile-nav"
+          className="absolute inset-x-0 top-full flex flex-col divide-y divide-hairline border-b border-hairline bg-paper px-5 pb-4 shadow-lg md:hidden"
+        >
+          {links.map(([key, label]) => (
+            <a
+              key={key}
+              href={"#" + key}
+              onClick={() => setOpen(false)}
+              className="py-4 font-semibold"
+            >
+              {label}
+            </a>
+          ))}
+          <Link to="/signup" className={buttonVariants()}>
+            Create a free menu
+          </Link>
+        </nav>
+      )}
     </header>
   );
 }
 
 export function SiteFooter() {
   return (
-    <footer className="mx-auto max-w-7xl px-5 md:px-10">
-      <div aria-hidden className="truck-border" />
+    <footer className="site-width">
       <div className="flex flex-col gap-6 py-10 text-sm text-muted-foreground md:flex-row md:items-center md:justify-between">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:gap-4">
           <Wordmark className="text-xl text-foreground" />

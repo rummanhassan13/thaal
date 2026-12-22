@@ -42,7 +42,7 @@ with sync_playwright() as pw:
  p.set_viewport_size({'width':1320,'height':960})
  visit('/dashboard','Juniper')
  role='staff'
- visit('/dashboard/profile','On the pass.')
+ visit('/dashboard/profile','Kitchen orders')
  assert p.url.endswith('/dashboard/orders')
  assert not p.get_by_text('Counter reconciliation',exact=False).count()
  assert not errors,errors

@@ -113,9 +113,28 @@ function BillingPage() {
       <p className="eyebrow">Plan & billing</p>
       <h1 className="mt-3 text-5xl md:text-6xl">You're on {current.name}.</h1>
       <p className="mt-4 max-w-xl text-muted-foreground">
-        The restaurant owner can request an upgrade here. We’ll contact you to arrange payment and
-        confirm activation. Sending a request leaves your current plan unchanged.
+        Choose a plan and we’ll contact you to arrange payment. Your current plan stays active until
+        we confirm the change.
       </p>
+      <nav
+        aria-label="Billing shortcuts"
+        className="mt-3 flex flex-wrap gap-x-6 text-sm font-semibold"
+      >
+        <a
+          href="#compare"
+          className="inline-flex min-h-11 items-center underline underline-offset-4"
+        >
+          Compare plans
+        </a>
+        {isOwner && (
+          <a
+            href="#support"
+            className="inline-flex min-h-11 items-center underline underline-offset-4"
+          >
+            Support & data export
+          </a>
+        )}
+      </nav>
       {isOwner && reqs.isPending && (
         <p role="status" className="mt-6 text-sm">
           Checking your requests…
@@ -157,7 +176,12 @@ function BillingPage() {
             );
           if (rank(p.id) < rank(current.id))
             return (
-              <p className="mt-10 py-3 text-center text-sm text-muted-foreground">Lower tier</p>
+              <a
+                href="#support"
+                className="mt-10 py-3 text-center text-sm underline underline-offset-4"
+              >
+                Ask to switch to {p.name}
+              </a>
             );
           if (!isOwner)
             return (
@@ -187,13 +211,20 @@ function BillingPage() {
         }}
       />
 
-      <section className="mt-20">
-        <h2 className="text-3xl">Side by side</h2>
-        <div className="-mx-5 mt-6 overflow-x-auto px-5">
+      <section id="compare" className="mt-16 scroll-mt-24">
+        <h2 className="text-3xl">Compare plans</h2>
+        <div
+          className="mt-6 overflow-x-auto"
+          role="region"
+          aria-label="Plan comparison"
+          tabIndex={0}
+        >
           <table className="w-full min-w-[520px] text-sm">
             <thead>
               <tr className="border-b border-hairline text-left">
-                <th className="py-3 font-normal text-muted-foreground" />
+                <th scope="col" className="py-3 font-medium text-muted-foreground">
+                  Features
+                </th>
                 {PLANS.map((p) => (
                   <th
                     key={p.id}

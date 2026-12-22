@@ -86,7 +86,7 @@ function Profile() {
   return (
     <div className="max-w-3xl">
       <p className="eyebrow">Profile</p>
-      <h1 className="mt-3 text-5xl leading-none md:text-6xl">The basics.</h1>
+      <h1 className="mt-3 text-5xl leading-none md:text-6xl">Restaurant profile</h1>
 
       <div className="mt-10 flex items-center justify-between gap-6 border-y border-hairline py-5">
         <div>
@@ -94,7 +94,7 @@ function Profile() {
           <p className="text-sm text-muted-foreground">
             {published
               ? "Anyone with your link or QR code can see the menu."
-              : "Flip this when you're ready for diners."}
+              : "Publish when you’re ready for diners to scan your QR code."}
           </p>
         </div>
         <Toggle checked={published} onChange={togglePublish} label="Publish menu" />

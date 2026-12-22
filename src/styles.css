@@ -48,23 +48,23 @@
 /* Truck Art: chalk + deep indigo, marigold accent, truck-art pink used sparingly, teal for veg/success. */
 :root {
   --radius: 0.625rem;
-  --paper: #F6F5F1;          /* chalk */
-  --ink: #1E2A5A;            /* deep indigo */
-  --ink-hover: #16204A;
-  --marigold: #F2A900;       /* fills only; text on it is indigo */
-  --highlight: #8A5D00;      /* marigold family, readable as text on chalk (5.3:1) */
-  --pink: #E4447A;           /* decorative strokes */
-  --alert: #C2255C;          /* pink readable as text / with chalk text (5.2:1) */
-  --teal: #1C8C8C;
-  --teal-ink: #157575;       /* teal readable as small text (5:1) */
-  --teal-soft: #5FB0AE;
-  --mist: #ECEAE3;
-  --mist-deep: #D8D5CA;
+  --paper: #f6f5f1; /* chalk */
+  --ink: #1e2a5a; /* deep indigo */
+  --ink-hover: #16204a;
+  --marigold: #f2a900; /* fills only; text on it is indigo */
+  --highlight: #8a5d00; /* marigold family, readable as text on chalk (5.3:1) */
+  --pink: #e4447a; /* decorative strokes */
+  --alert: #c2255c; /* pink readable as text / with chalk text (5.2:1) */
+  --teal: #1c8c8c;
+  --teal-ink: #157575; /* teal readable as small text (5:1) */
+  --teal-soft: #5fb0ae;
+  --mist: #eceae3;
+  --mist-deep: #d8d5ca;
   --hairline: rgb(30 42 90 / 12%);
 
   --background: var(--paper);
   --foreground: var(--ink);
-  --card: #FFFFFF;
+  --card: #ffffff;
   --card-foreground: var(--ink);
   --popover: var(--card);
   --popover-foreground: var(--ink);
@@ -73,9 +73,9 @@
   --secondary: var(--mist);
   --secondary-foreground: var(--ink);
   --muted: var(--mist);
-  --muted-foreground: #5E6585; /* indigo ~65% on chalk */
+  --muted-foreground: #5e6585; /* indigo ~65% on chalk */
   --accent: var(--marigold);
-  --accent-foreground: #1E2A5A;
+  --accent-foreground: #1e2a5a;
   --destructive: var(--alert);
   --destructive-foreground: var(--paper);
   --border: var(--hairline);
@@ -84,21 +84,21 @@
 }
 
 .dark {
-  --paper: #10162F;
-  --ink: #F6F5F1;
-  --ink-hover: #FFFFFF;
-  --highlight: #F2A900;
-  --pink: #F07CA2;
-  --alert: #F07CA2;
-  --teal: #4FC2C2;
-  --teal-ink: #4FC2C2;
-  --teal-soft: #3A9E9E;
-  --mist: #222B57;
-  --mist-deep: #313B6B;
+  --paper: #10162f;
+  --ink: #f6f5f1;
+  --ink-hover: #ffffff;
+  --highlight: #f2a900;
+  --pink: #f07ca2;
+  --alert: #f07ca2;
+  --teal: #4fc2c2;
+  --teal-ink: #4fc2c2;
+  --teal-soft: #3a9e9e;
+  --mist: #222b57;
+  --mist-deep: #313b6b;
   --hairline: rgb(246 245 241 / 12%);
-  --card: #18204A;
-  --muted-foreground: #A9AEC6;
-  --accent-foreground: #1E2A5A;
+  --card: #18204a;
+  --muted-foreground: #a9aec6;
+  --accent-foreground: #1e2a5a;
   /* re-resolve aliases so .dark works on any subtree, not just :root */
   --background: var(--paper);
   --foreground: var(--ink);
@@ -119,22 +119,30 @@
 }
 
 @layer base {
-  * { border-color: var(--color-border); }
-  html { -webkit-font-smoothing: antialiased; }
+  * {
+    border-color: var(--color-border);
+  }
+  html {
+    -webkit-font-smoothing: antialiased;
+  }
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--theme-font-sans, "Figtree"), system-ui, sans-serif;
     font-size: 15px;
   }
-  h1, h2, h3, .font-display {
+  h1,
+  h2,
+  h3,
+  .font-display {
     font-family: var(--theme-font-display, "Bricolage Grotesque"), system-ui, sans-serif;
     font-optical-sizing: auto;
     letter-spacing: -0.035em;
     font-weight: 600;
   }
   /* Display emphasis: upright, with a marigold underline instead of faux italics. */
-  h1 em, h2 em {
+  h1 em,
+  h2 em {
     font-style: normal;
     text-decoration: underline;
     text-decoration-color: var(--marigold);
@@ -142,12 +150,17 @@
     text-underline-offset: 0.1em;
     text-decoration-skip-ink: none;
   }
-  ::selection { background: var(--marigold); color: #1E2A5A; }
+  ::selection {
+    background: var(--marigold);
+    color: #1e2a5a;
+  }
 }
 
 @utility no-scrollbar {
   scrollbar-width: none;
-  &::-webkit-scrollbar { display: none; }
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 @utility eyebrow {
@@ -162,6 +175,214 @@
   height: 14px;
   background-color: var(--ink);
   opacity: 0.18;
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='14' viewBox='0 0 28 14'%3E%3Cpath d='M14 1 L20 7 L14 13 L8 7 Z M0 7 Q3.5 2 7 7 Q3.5 12 0 7 Z M21 7 Q24.5 2 28 7 Q24.5 12 21 7 Z' fill='none' stroke='black' stroke-width='1'/%3E%3Ccircle cx='14' cy='7' r='1.3' fill='black'/%3E%3C/svg%3E") repeat-x center / 28px 14px;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='14' viewBox='0 0 28 14'%3E%3Cpath d='M14 1 L20 7 L14 13 L8 7 Z M0 7 Q3.5 2 7 7 Q3.5 12 0 7 Z M21 7 Q24.5 2 28 7 Q24.5 12 21 7 Z' fill='none' stroke='black' stroke-width='1'/%3E%3Ccircle cx='14' cy='7' r='1.3' fill='black'/%3E%3C/svg%3E") repeat-x center / 28px 14px;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='14' viewBox='0 0 28 14'%3E%3Cpath d='M14 1 L20 7 L14 13 L8 7 Z M0 7 Q3.5 2 7 7 Q3.5 12 0 7 Z M21 7 Q24.5 2 28 7 Q24.5 12 21 7 Z' fill='none' stroke='black' stroke-width='1'/%3E%3Ccircle cx='14' cy='7' r='1.3' fill='black'/%3E%3C/svg%3E")
+    repeat-x center / 28px 14px;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='14' viewBox='0 0 28 14'%3E%3Cpath d='M14 1 L20 7 L14 13 L8 7 Z M0 7 Q3.5 2 7 7 Q3.5 12 0 7 Z M21 7 Q24.5 2 28 7 Q24.5 12 21 7 Z' fill='none' stroke='black' stroke-width='1'/%3E%3Ccircle cx='14' cy='7' r='1.3' fill='black'/%3E%3C/svg%3E")
+    repeat-x center / 28px 14px;
+}
+
+/* The two house fonts load from the same origin as the menu. */
+@font-face {
+  font-family: "Figtree";
+  src: url("/fonts/figtree.woff2") format("woff2");
+  font-weight: 300 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Bricolage Grotesque";
+  src: url("/fonts/bricolage-grotesque.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+@layer base {
+  :where(button, summary, select, [role="button"]):not(:disabled) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 4px;
+  }
+  :where(input, textarea, select) {
+    accent-color: var(--ink);
+  }
+  @media (max-width: 767px) {
+    input:not([type="checkbox"], [type="radio"]),
+    select,
+    textarea {
+      font-size: max(1rem, 16px);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    html:has(.landing) {
+      scroll-behavior: smooth;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0s !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+.site-width {
+  width: min(1200px, 89%);
+  margin-inline: auto;
+}
+.hero {
+  display: grid;
+  grid-template-columns: 54fr 46fr;
+  align-items: center;
+  padding-block: clamp(3.2rem, 5vw, 5rem);
+}
+.hero h1 {
+  font-size: clamp(3rem, 6.6vw, 5.65rem);
+  line-height: 0.99;
+  font-weight: 680;
+  letter-spacing: -0.057em;
+  margin-top: 1.6rem;
+  text-wrap: balance;
+}
+.hero h1 span {
+  position: relative;
+  white-space: nowrap;
+}
+.hero h1 svg {
+  position: absolute;
+  left: 0;
+  bottom: -0.035em;
+  width: 100%;
+  height: 0.22em;
+  z-index: -1;
+}
+.table-scene {
+  position: relative;
+  width: 100%;
+  max-width: 550px;
+  aspect-ratio: 0.975;
+  margin: auto;
+  container-type: inline-size;
+  isolation: isolate;
+}
+.sun-print {
+  position: absolute;
+  inset: 3% 0 0;
+  z-index: -1;
+}
+.cafe-phone {
+  font-size: 2.46cqw;
+  position: absolute;
+  top: 0;
+  left: 34%;
+  width: 51%;
+  height: 100%;
+  padding: 1.35%;
+  background: var(--ink);
+  border-radius: 8cqw;
+  transform: rotate(5deg);
+  box-shadow:
+    inset 0 0 0 0.3cqw var(--ink-hover),
+    0 3.4cqw 4.8cqw rgb(30 42 90 / 21%),
+    0 0.7cqw 0 var(--ink-hover);
+}
+.phone-page {
+  position: relative;
+  overflow: hidden;
+  height: 100%;
+  border-radius: 6.8cqw;
+  background: var(--card);
+}
+.table-card {
+  font-size: 2.46cqw;
+  position: absolute;
+  bottom: 5%;
+  left: -1%;
+  width: 30%;
+  padding: 2.4%;
+  background: var(--card);
+  border: 1px solid var(--hairline);
+  border-radius: 1.8cqw;
+  box-shadow:
+    0 1.6cqw 3.4cqw rgb(30 42 90 / 19%),
+    0 0.55cqw var(--mist-deep);
+  transform: rotate(-9deg);
+  transition: transform 0.25s;
+}
+.table-card:hover,
+.table-card:focus-visible {
+  transform: rotate(-5deg) translateY(-4%);
+}
+@media (max-width: 1000px) and (min-width: 768px) {
+  .hero h1 {
+    font-size: 6.2vw;
+  }
+  .hero-actions {
+    column-gap: 0.75rem;
+  }
+  .hero-actions a {
+    font-size: 14px;
+    padding-inline: 1rem;
+    gap: 0.4rem;
+  }
+  .hero-actions button {
+    font-size: 14px;
+  }
+  .hero-copy > p:first-of-type {
+    max-width: 92%;
+  }
+}
+@media (max-width: 767px) {
+  .hero {
+    grid-template-columns: 1fr;
+    gap: 3.4rem;
+    padding-block: 3rem;
+  }
+  .hero-copy {
+    max-width: 620px;
+    margin-inline: auto;
+  }
+  .hero h1 {
+    font-size: clamp(2.5rem, 12.2vw, 5.4rem);
+    margin-top: 1rem;
+  }
+  .table-scene {
+    max-width: 480px;
+  }
+}
+@media (max-width: 520px) {
+  .site-width {
+    width: calc(100% - 2.5rem);
+  }
+  .hero {
+    padding-block: 2rem 3rem;
+    gap: 2.6rem;
+  }
+  .hero-actions {
+    gap: 0.8rem;
+  }
+  .hero-actions a {
+    padding-inline: 1rem;
+    gap: 0.5rem;
+    font-size: 0.875rem;
+  }
+  .hero-actions button {
+    font-size: 0.875rem;
+  }
+  .table-scene {
+    width: min(100%, 375px);
+  }
+}
+@media (max-width: 354px) {
+  .hero-actions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.2rem;
+  }
+  .hero-actions button {
+    justify-content: center;
+  }
 }

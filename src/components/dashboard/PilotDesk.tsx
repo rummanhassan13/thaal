@@ -178,7 +178,10 @@ export function PilotDesk({
     },
   });
   return (
-    <section className="mt-10 max-w-xl space-y-5 rounded-xl border border-hairline bg-card p-5 text-sm">
+    <section
+      id="support"
+      className="mt-10 scroll-mt-24 max-w-xl space-y-5 rounded-xl border border-hairline bg-card p-5 text-sm"
+    >
       <h2 className="text-3xl">Account & support</h2>
       {pending && (
         <button

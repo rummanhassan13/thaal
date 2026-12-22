@@ -53,9 +53,9 @@ export const Route = createFileRoute("/m/$slug")({
   },
   notFoundComponent: () => (
     <div className="mx-auto max-w-md px-6 py-24">
-      <h1 className="text-5xl">Hmm, no menu here.</h1>
+      <h1 className="text-5xl">Menu unavailable</h1>
       <p className="mt-3 text-muted-foreground">
-        Check the link or scan the code on your table again.
+        Scan the QR code on your table again. If it still won’t open, ask the restaurant for a menu.
       </p>
       <Link to="/" className="mt-8 inline-block underline underline-offset-4">
         Go to Thaal
@@ -70,11 +70,12 @@ function MenuError() {
   const router = useRouter();
   return (
     <div className="mx-auto max-w-md px-6 py-24">
-      <h1 className="text-5xl">The menu dropped a plate.</h1>
-      <p className="mt-3 text-muted-foreground">
-        Probably a wobbly connection. Give it another go.
-      </p>
-      <button onClick={() => router.invalidate()} className="mt-8 underline underline-offset-4">
+      <h1 className="text-5xl">We couldn’t load the menu.</h1>
+      <p className="mt-3 text-muted-foreground">Check your connection and try again.</p>
+      <button
+        onClick={() => router.invalidate()}
+        className="mt-8 min-h-11 rounded-lg bg-ink px-5 text-paper"
+      >
         Try again
       </button>
     </div>

@@ -81,7 +81,7 @@ function Branches() {
     <div className="max-w-3xl">
       <p className="eyebrow">Branches</p>
       <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
-        <h1 className="text-5xl leading-none md:text-6xl">Where to find you.</h1>
+        <h1 className="text-5xl leading-none md:text-6xl">Branches & hours</h1>
         {!editing && (
           <Button variant="outline" size="sm" onClick={startNew}>
             Add a branch
