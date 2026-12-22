@@ -13,9 +13,10 @@ function publicClient() {
     global: {
       fetch: (input, init) => {
         const h = new Headers(init?.headers);
-        if (key.startsWith("sb_") && h.get("Authorization") === `Bearer ${key}`) h.delete("Authorization");
+        if (key.startsWith("sb_") && h.get("Authorization") === `Bearer ${key}`)
+          h.delete("Authorization");
         h.set("apikey", key);
-        return fetch(input, { ...init, headers: h });
+        return fetch(input, { ...init, headers: h, signal: AbortSignal.timeout(8000) });
       },
     },
   });
@@ -25,27 +26,49 @@ function publicClient() {
  * With a table token, the table's own branch is shown; otherwise the first branch. */
 export const getPublicMenu = createServerFn({ method: "GET" })
   .inputValidator((input: { slug: string; table?: string | undefined }) =>
-    z.object({ slug: z.string().min(1).max(80), table: z.string().max(64).optional() }).parse(input))
+    z
+      .object({ slug: z.string().min(1).max(80), table: z.string().max(64).optional() })
+      .parse(input),
+  )
   .handler(async ({ data }): Promise<PublicMenuData | null> => {
     const sb = publicClient();
-    const { data: r } = await sb.from("restaurants")
+    const { data: r } = await sb
+      .from("restaurants")
       .select("id, name, slug, description, logo_url, cover_url, currency, plan")
-      .eq("slug", data.slug).maybeSingle();
+      .eq("slug", data.slug)
+      .maybeSingle()
+      .throwOnError();
     if (!r) return null;
     let branchId: string | null = null;
     if (data.table) {
-      const { data: t } = await sb.rpc("resolve_table", { _token: data.table });
+      const { data: t } = await sb.rpc("resolve_table", { _token: data.table }).throwOnError();
       const hit = (t ?? []).find((x) => x.restaurant_slug === r.slug);
       if (hit) branchId = hit.branch_id;
     }
-    const q = sb.from("branches").select("id, name, address, timezone, opening_hours").eq("restaurant_id", r.id);
-    const { data: branch } = branchId ? await q.eq("id", branchId).maybeSingle() : await q.order("sort").limit(1).maybeSingle();
+    const q = sb
+      .from("branches")
+      .select("id, name, address, timezone, opening_hours")
+      .eq("restaurant_id", r.id);
+    const { data: branch } = branchId
+      ? await q.eq("id", branchId).maybeSingle().throwOnError()
+      : await q.order("sort").limit(1).maybeSingle().throwOnError();
     if (!branch) return null;
 
     const [{ data: themes }, { data: menus }] = await Promise.all([
-      sb.from("themes").select("accent, font_pairing, mode, logo_url, cover_url, branch_id").eq("restaurant_id", r.id),
-      sb.from("menus").select("id, name, sort, active, menu_schedules(menu_id, weekdays, start_time, end_time), categories(id, name, sort, dishes(id, name, short_description, description, price, photo_url, is_veg, is_spicy, spice_level, ingredients, allergens, is_sold_out, is_special, sort, dish_addons(id, name, price, sort)))")
-        .eq("branch_id", branch.id).eq("active", true).order("sort"),
+      sb
+        .from("themes")
+        .select("accent, font_pairing, mode, logo_url, cover_url, branch_id")
+        .eq("restaurant_id", r.id)
+        .throwOnError(),
+      sb
+        .from("menus")
+        .select(
+          "id, name, sort, active, menu_schedules(menu_id, weekdays, start_time, end_time), categories(id, name, sort, dishes(id, name, short_description, description, price, photo_url, is_veg, is_spicy, spice_level, ingredients, allergens, is_sold_out, is_special, sort, dish_addons(id, name, price, sort)))",
+        )
+        .eq("branch_id", branch.id)
+        .eq("active", true)
+        .order("sort")
+        .throwOnError(),
     ]);
     return buildPublicMenu(r, branch, pickTheme(themes ?? [], branch.id), menus ?? []);
   });

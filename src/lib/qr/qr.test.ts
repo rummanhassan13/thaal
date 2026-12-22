@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { parseTableLabels, tableUrl } from "./tables";
+import { describe, expect, it, vi, afterEach } from "vitest";
+import { menuOrigin, parseTableLabels, tableUrl } from "./tables";
 import { accentWarning, qrModuleColour } from "./colour";
 
 describe("bulk table labels", () => {
@@ -15,8 +15,20 @@ describe("bulk table labels", () => {
 });
 
 describe("QR links", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+  it("uses the configured public site for print links", () => {
+    vi.stubEnv("VITE_PUBLIC_MENU_ORIGIN", "https://menu.example.com/");
+    expect(menuOrigin()).toBe("https://menu.example.com");
+  });
+  it("ignores ranges that cannot advance safely", () => {
+    expect(parseTableLabels("99999999999999999-999999999999999999, Patio")).toEqual(["Patio"]);
+  });
   it("use the table token, not the table number", () => {
-    expect(tableUrl("https://x.app", "lemon-and-rye", "abc123")).toBe("https://x.app/m/lemon-and-rye?table=abc123");
+    expect(tableUrl("https://x.app", "lemon-and-rye", "abc123")).toBe(
+      "https://x.app/m/lemon-and-rye?table=abc123",
+    );
   });
 });
 

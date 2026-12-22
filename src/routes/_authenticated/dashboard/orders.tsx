@@ -8,10 +8,17 @@ import { BOARD, nextStatus, unlockChime, type Order } from "@/lib/dashboard/orde
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/dashboard/orders")({
-  head: () => ({ meta: [
-    { title: "Live orders — Thaal" }, { name: "description", content: "Your kitchen board: new, preparing and served orders in real time." },
-    { property: "og:title", content: "Live orders — Thaal" }, { property: "og:description", content: "Your kitchen board in real time." },
-  ] }),
+  head: () => ({
+    meta: [
+      { title: "Live orders — Thaal" },
+      {
+        name: "description",
+        content: "Your kitchen board: new, preparing and served orders in real time.",
+      },
+      { property: "og:title", content: "Live orders — Thaal" },
+      { property: "og:description", content: "Your kitchen board in real time." },
+    ],
+  }),
   component: OrdersPage,
 });
 
@@ -25,17 +32,27 @@ function OrdersPage() {
   const [kitchen, setKitchen] = useState(false);
   const [tab, setTab] = useState<Tab>("new");
   const now = useNow();
-  const { orders, loading, requests, fresh, updateOrder, resolveRequest } = useLiveOps(branchId, { chime });
+  const { orders, loading, failed, retry, live, requests, fresh, updateOrder, resolveRequest } =
+    useLiveOps(branchId, { chime });
 
-  useEffect(() => { setChime(localStorage.getItem("thaal.chime") === "1"); }, []);
-  const toggleChime = (v: boolean) => { if (v) unlockChime(); setChime(v); localStorage.setItem("thaal.chime", v ? "1" : "0"); };
+  useEffect(() => {
+    setChime(localStorage.getItem("thaal.chime") === "1");
+  }, []);
+  const toggleChime = (v: boolean) => {
+    if (v) unlockChime();
+    setChime(v);
+    localStorage.setItem("thaal.chime", v ? "1" : "0");
+  };
 
   useEffect(() => {
     if (!kitchen) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setKitchen(false);
     window.addEventListener("keydown", onKey);
     document.body.style.overflow = "hidden";
-    return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = ""; };
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = "";
+    };
   }, [kitchen]);
 
   const openKitchen = () => {
@@ -49,25 +66,83 @@ function OrdersPage() {
 
   const col = (s: Order["status"]) => {
     const list = orders.filter((o) => o.status === s);
-    return s === "served" ? list.reverse().slice(0, 20) : list;
+    return s === "served" ? list.reverse() : list;
   };
   const openReq = requests.filter((r) => r.status === "open").length;
   const actions = (o: Order) => ({
-    onAdvance: () => { const n = nextStatus(o.status); if (n) updateOrder.mutate({ id: o.id, patch: { status: n } }); },
-    onCancel: () => updateOrder.mutate({ id: o.id, patch: { status: "cancelled" } }),
-    onPaid: () => updateOrder.mutate({ id: o.id, patch: { payment_status: "paid" } }),
+    onAdvance: () => {
+      const n = nextStatus(o.status);
+      if (n) updateOrder.mutate({ order: o, branch: branchId, patch: { status: n } });
+    },
+    onCancel: () =>
+      updateOrder.mutate({ order: o, branch: branchId, patch: { status: "cancelled" } }),
+    onPaid: () =>
+      updateOrder.mutate({ order: o, branch: branchId, patch: { payment_status: "paid" } }),
   });
+
+  const unavailable = !branchId || loading || failed;
+  const notice = !branchId ? (
+    <p role="status" className="p-4 text-sm">
+      Waiting for a branch. Check your branch settings if this continues.
+    </p>
+  ) : failed ? (
+    <div
+      role="alert"
+      className="flex items-center justify-between gap-4 border-l-4 border-alert bg-card p-4 text-sm"
+    >
+      <p>Couldn’t refresh the kitchen board. Orders and table requests may be out of date.</p>
+      <button
+        type="button"
+        className="shrink-0 rounded-md bg-ink px-4 py-3 text-paper"
+        onClick={retry}
+      >
+        Retry
+      </button>
+    </div>
+  ) : loading ? (
+    <p role="status" className="p-4 text-sm">
+      Loading kitchen board…
+    </p>
+  ) : !live ? (
+    <p role="status" className="border-l-4 border-marigold p-4 text-sm">
+      Connecting to live updates. Checking every 10 seconds.
+    </p>
+  ) : null;
+
+  const serviceFeed = (big = false) =>
+    unavailable && !requests.length ? null : (
+      <ServiceFeed
+        requests={requests}
+        now={now}
+        fresh={fresh}
+        onDone={(id) => resolveRequest.mutate({ id, branch: branchId })}
+        big={big}
+        unavailable={unavailable}
+      />
+    );
 
   const column = (s: Order["status"], big = false) => (
     <div className="space-y-3">
       <AnimatePresence initial={false}>
         {col(s).map((o) => (
-          <Ticket key={o.id} order={o} currency={restaurant.currency} now={now} fresh={fresh.has(o.id)} big={big} {...actions(o)} />
+          <Ticket
+            key={o.id}
+            order={o}
+            currency={restaurant.currency}
+            now={now}
+            fresh={fresh.has(o.id)}
+            big={big}
+            {...actions(o)}
+          />
         ))}
       </AnimatePresence>
-      {!loading && col(s).length === 0 && (
+      {!unavailable && col(s).length === 0 && (
         <p className="py-6 text-sm text-muted-foreground">
-          {s === "new" ? "Nothing new. Kettle on?" : s === "preparing" ? "Nothing on the pass." : "Nothing served yet today."}
+          {s === "new"
+            ? "Nothing new. Kettle on?"
+            : s === "preparing"
+              ? "Nothing on the pass."
+              : "No recent served orders."}
         </p>
       )}
     </div>
@@ -79,7 +154,15 @@ function OrdersPage() {
         <Toggle checked={chime} onChange={toggleChime} label="Soft chime for new orders" />
         <span>Chime</span>
       </label>
-      {!kitchen && <button type="button" onClick={openKitchen} className="underline underline-offset-4 hover:text-highlight">Kitchen mode</button>}
+      {!kitchen && (
+        <button
+          type="button"
+          onClick={openKitchen}
+          className="underline underline-offset-4 hover:text-highlight"
+        >
+          Kitchen mode
+        </button>
+      )}
     </div>
   );
 
@@ -87,21 +170,40 @@ function OrdersPage() {
     return (
       <div className="fixed inset-0 z-[60] flex flex-col bg-background">
         <header className="flex items-center justify-between border-b border-hairline px-6 py-4">
-          <p className="font-display text-3xl">{branch?.name ?? restaurant.name} <span className="text-muted-foreground">· Kitchen</span></p>
-          <div className="flex items-center gap-6">{controls}
-            <button type="button" onClick={closeKitchen} className="rounded-md border border-hairline px-4 py-2 text-sm">Exit</button>
+          <p className="font-display text-3xl">
+            {branch?.name ?? restaurant.name}{" "}
+            <span className="text-muted-foreground">· Kitchen</span>
+          </p>
+          <div className="flex items-center gap-6">
+            {controls}
+            <button
+              type="button"
+              onClick={closeKitchen}
+              className="rounded-md border border-hairline px-4 py-2 text-sm"
+            >
+              Exit
+            </button>
           </div>
         </header>
+        {notice}
         <div className="grid min-h-0 flex-1 grid-cols-[1fr_1fr_340px] divide-x divide-hairline max-lg:grid-cols-2">
           {(["new", "preparing"] as const).map((s) => (
             <section key={s} className="min-h-0 overflow-y-auto p-5">
-              <h2 className="mb-4 font-display text-2xl">{s === "new" ? "New" : "Preparing"} <span className="text-muted-foreground">{col(s).length}</span></h2>
+              <h2 className="mb-4 font-display text-2xl">
+                {s === "new" ? "New" : "Preparing"}{" "}
+                <span className="text-muted-foreground">{col(s).length}</span>
+              </h2>
               {column(s, true)}
             </section>
           ))}
           <section className="min-h-0 overflow-y-auto p-5 max-lg:col-span-2 max-lg:border-t max-lg:border-hairline">
-            <h2 className="mb-4 font-display text-2xl">Tables <span className={cn(openReq ? "text-highlight" : "text-muted-foreground")}>{openReq}</span></h2>
-            <ServiceFeed requests={requests} now={now} fresh={fresh} onDone={(id) => resolveRequest.mutate(id)} big />
+            <h2 className="mb-4 font-display text-2xl">
+              Tables{" "}
+              <span className={cn(openReq ? "text-highlight" : "text-muted-foreground")}>
+                {openReq}
+              </span>
+            </h2>
+            {serviceFeed(true)}
           </section>
         </div>
       </div>
@@ -118,19 +220,26 @@ function OrdersPage() {
         {controls}
       </div>
 
+      {notice}
+
       {/* Mobile: tabs */}
       <div className="mt-8 lg:hidden">
         <div className="-mx-5 overflow-x-auto px-5">
-          <PillGroup<Tab> id="orders-tab" size="sm" value={tab} onChange={setTab} items={[
-            ...BOARD.map((b) => ({ value: b.status as Tab, label: `${b.label} ${col(b.status).length}` })),
-            { value: "requests", label: `Tables ${openReq}` },
-          ]} />
+          <PillGroup<Tab>
+            id="orders-tab"
+            size="sm"
+            value={tab}
+            onChange={setTab}
+            items={[
+              ...BOARD.map((b) => ({
+                value: b.status as Tab,
+                label: `${b.label} ${col(b.status).length}`,
+              })),
+              { value: "requests", label: `Tables ${openReq}` },
+            ]}
+          />
         </div>
-        <div className="mt-5">
-          {tab === "requests"
-            ? <ServiceFeed requests={requests} now={now} fresh={fresh} onDone={(id) => resolveRequest.mutate(id)} />
-            : column(tab)}
-        </div>
+        <div className="mt-5">{tab === "requests" ? serviceFeed() : column(tab)}</div>
       </div>
 
       {/* Desktop: board + feed */}
@@ -138,16 +247,27 @@ function OrdersPage() {
         {BOARD.map((b) => (
           <section key={b.status}>
             <h2 className="mb-4 flex items-baseline gap-2 border-b border-hairline pb-3 text-2xl">
-              {b.label} <span className="font-sans text-sm text-muted-foreground">{col(b.status).length}</span>
+              {b.label}{" "}
+              <span className="font-sans text-sm text-muted-foreground">
+                {col(b.status).length}
+              </span>
             </h2>
             {column(b.status)}
           </section>
         ))}
         <section className="border-l border-hairline pl-6">
           <h2 className="mb-4 flex items-baseline gap-2 border-b border-hairline pb-3 text-2xl">
-            Tables <span className={cn("font-sans text-sm", openReq ? "text-highlight" : "text-muted-foreground")}>{openReq} waiting</span>
+            Tables{" "}
+            <span
+              className={cn(
+                "font-sans text-sm",
+                openReq ? "text-highlight" : "text-muted-foreground",
+              )}
+            >
+              {openReq} waiting
+            </span>
           </h2>
-          <ServiceFeed requests={requests} now={now} fresh={fresh} onDone={(id) => resolveRequest.mutate(id)} />
+          {serviceFeed()}
         </section>
       </div>
     </div>
