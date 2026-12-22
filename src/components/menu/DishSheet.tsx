@@ -86,19 +86,21 @@ export function DishSheet({
   return (
     <BottomSheet open={!!dish} onClose={onClose} label={dish?.name}>
       {dish && (
-        <div>
-          <DishImage
-            url={dish.photo_url}
-            alt={dish.name}
-            w={800}
-            ratio={0.62}
-            sizes="(max-width: 448px) 100vw, 448px"
-            eager
-            className="-mx-5 rounded-none"
-          />
-          <div className="mt-5 flex items-start justify-between gap-4">
+        <div className="[overflow-wrap:anywhere]">
+          {dish.photo_url && (
+            <DishImage
+              url={dish.photo_url}
+              alt={dish.name}
+              w={800}
+              ratio={0.62}
+              sizes="(max-width: 448px) 100vw, 448px"
+              eager
+              className="rounded-xl"
+            />
+          )}
+          <div className="mt-5 flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
             <h2 className="text-3xl leading-tight">{dish.name}</h2>
-            <span className="pt-1.5 text-base tabular-nums">
+            <span className="pt-1.5 text-lg font-semibold tabular-nums">
               {formatPrice(dish.price, currency)}
             </span>
           </div>
@@ -108,7 +110,7 @@ export function DishSheet({
                 Today's special
               </Tag>
             )}
-            {dish.is_veg && <Tag kind="veg">veg</Tag>}
+            {dish.is_veg && <Tag kind="veg">Vegetarian</Tag>}
             {dish.is_spicy && (
               <span className="flex items-center gap-1.5">
                 <Tag kind="spicy">spicy</Tag>
@@ -129,13 +131,13 @@ export function DishSheet({
             <dl className="mt-5 space-y-2 text-sm">
               {dish.ingredients.length > 0 && (
                 <div className="grid grid-cols-[6.5rem_1fr] gap-2">
-                  <dt className="text-muted-foreground">In it</dt>
+                  <dt className="text-muted-foreground">Ingredients</dt>
                   <dd>{dish.ingredients.join(", ")}</dd>
                 </div>
               )}
               {dish.allergens.length > 0 && (
                 <div className="grid grid-cols-[6.5rem_1fr] gap-2">
-                  <dt className="text-muted-foreground">Allergens</dt>
+                  <dt className="font-semibold text-alert">Allergens</dt>
                   <dd>{dish.allergens.join(", ")}</dd>
                 </div>
               )}
@@ -145,14 +147,14 @@ export function DishSheet({
           {canOrder && dish.addons.length > 0 && (
             <>
               <Divider className="my-5" />
-              <p className="eyebrow mb-3">Make it yours</p>
+              <p className="eyebrow mb-3">Extras</p>
               <div className="space-y-1">
                 {dish.addons.map((a) => {
                   const on = addons.includes(a.id);
                   return (
                     <label
                       key={a.id}
-                      className="flex cursor-pointer items-center justify-between rounded-lg py-2 text-sm"
+                      className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg py-2 text-sm"
                     >
                       <span className="flex items-center gap-3">
                         <input
@@ -161,7 +163,7 @@ export function DishSheet({
                           onChange={() =>
                             setAddons((x) => (on ? x.filter((i) => i !== a.id) : [...x, a.id]))
                           }
-                          className="h-4 w-4 rounded accent-[var(--marigold)]"
+                          className="size-5 shrink-0 rounded accent-[var(--marigold)]"
                         />
                         {a.name}
                       </span>
@@ -179,12 +181,12 @@ export function DishSheet({
             <>
               <Divider className="my-5" />
               <label className="block">
-                <span className="eyebrow mb-2 block">A note for the kitchen</span>
+                <span className="eyebrow mb-2 block">Kitchen note (optional)</span>
                 <input
                   value={note}
                   onChange={(e) => setNote(e.target.value.slice(0, 200))}
                   placeholder="No onions, please"
-                  className="h-11 w-full rounded-lg border border-input bg-card px-3.5 text-sm placeholder:text-muted-foreground/70 focus:border-ink focus:outline-none"
+                  className="h-11 w-full rounded-lg border border-input bg-card px-3.5 text-base placeholder:text-muted-foreground/70 focus:border-ink focus:outline-none"
                 />
               </label>
             </>
@@ -193,7 +195,7 @@ export function DishSheet({
           {reviews && reviews.recent.length > 0 && (
             <>
               <Divider className="my-5" />
-              <p className="eyebrow mb-3">What people said</p>
+              <p className="eyebrow mb-3">Guest reviews</p>
               <ul className="space-y-3">
                 {reviews.recent.map((r, i) => (
                   <li key={i} className="text-sm">
@@ -210,17 +212,19 @@ export function DishSheet({
               <div className="flex items-center gap-3">
                 <div className="flex h-12 items-center rounded-lg border border-hairline">
                   <button
+                    disabled={qty === 1}
                     aria-label="One less"
                     onClick={() => setQty((q) => Math.max(1, q - 1))}
-                    className="h-full w-11 text-lg"
+                    className="h-full w-11 text-lg disabled:opacity-40"
                   >
                     −
                   </button>
                   <span className="w-6 text-center tabular-nums">{qty}</span>
                   <button
+                    disabled={qty === 20}
                     aria-label="One more"
                     onClick={() => setQty((q) => Math.min(20, q + 1))}
-                    className="h-full w-11 text-lg"
+                    className="h-full w-11 text-lg disabled:opacity-40"
                   >
                     +
                   </button>
@@ -228,14 +232,16 @@ export function DishSheet({
                 <Button
                   variant="accent"
                   size="lg"
-                  className="flex-1"
+                  className="min-w-0 flex-1 whitespace-normal px-1 text-sm"
                   onClick={() => onAdd(dish, addons, qty, note.trim())}
                 >
                   Add · {formatPrice(total, currency)}
                 </Button>
               </div>
             ) : (
-              <p className="py-2 text-center text-sm text-muted-foreground">{blockedReason}</p>
+              <p role="status" className="py-2 text-center text-sm text-muted-foreground">
+                {blockedReason}
+              </p>
             )}
           </div>
         </div>

@@ -1,19 +1,25 @@
+import { pilot, pricedItems } from "@/lib/pilot";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion, useAnimationControls, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
-import { PillGroup, Tag } from "@/components/thaal/primitives";
-import { supabase } from "@/integrations/supabase/client";
 import {
-  addLine,
-  cartCount,
-  cartTotal,
-  setLineNote,
-  setQty,
-  toOrderItems,
-  type CartLine,
-} from "@/lib/menu/cart";
+  BellRing,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Clock3,
+  Flame,
+  Leaf,
+  MapPin,
+  Plus,
+  ReceiptText,
+  Search,
+} from "lucide-react";
+import { useReducedMotion } from "framer-motion";
+import { supabase } from "@/integrations/supabase/client";
+import { addLine, cartCount, cartTotal, setLineNote, setQty, type CartLine } from "@/lib/menu/cart";
 import { planFeatures } from "@/lib/plan";
-import { openState } from "@/lib/menu/hours";
+import { friendlyTime, openState } from "@/lib/menu/hours";
 import { localClock, pickActiveMenu } from "@/lib/menu/schedule";
 import { themeStyle } from "@/lib/menu/theme";
 import { formatPrice, type PublicDish, type PublicMenuData } from "@/lib/menu/types";
@@ -39,6 +45,7 @@ function useClock(tz: string, initialIso: string) {
 }
 
 export function CustomerMenu({ data, table }: { data: PublicMenuData; table: string | undefined }) {
+  const reduceMotion = useReducedMotion();
   const r = data.restaurant;
   const cur = r.currency;
   const branchId = data.branch.id;
@@ -100,25 +107,36 @@ export function CustomerMenu({ data, table }: { data: PublicMenuData; table: str
   // --- filters ---
   const [veg, setVeg] = useState(false);
   const [spicy, setSpicy] = useState(false);
+  const searchBox = useRef<HTMLInputElement>(null);
+  const [showSearchShortcut, setShowSearchShortcut] = useState(false);
+  const [search, setSearch] = useState("");
+  const term = search.trim().toLowerCase();
+  const filtered = veg || spicy || !!term;
+  const clearFilters = () => {
+    setVeg(false);
+    setSpicy(false);
+    setSearch("");
+  };
   const cats = useMemo(
     () =>
       (shownMenu?.categories ?? [])
         .map((c) => ({
           ...c,
-          dishes: c.dishes.filter((d) => (!veg || d.is_veg) && (!spicy || d.is_spicy)),
+          dishes: c.dishes.filter(
+            (d) =>
+              (!veg || d.is_veg) &&
+              (!spicy || d.is_spicy) &&
+              (!term ||
+                [c.name, d.name, d.description, d.short_description, ...d.ingredients]
+                  .join(" ")
+                  .toLowerCase()
+                  .includes(term)),
+          ),
         }))
         .filter((c) => c.dishes.length),
-    [shownMenu, veg, spicy],
+    [shownMenu, veg, spicy, term],
   );
-  const emptyCopy =
-    veg && spicy
-      ? "Nothing veg and spicy here. Try one at a time."
-      : spicy
-        ? "Nothing spicy here. Brave choice, though."
-        : veg
-          ? "No veg dishes on this one. Sorry."
-          : "This menu is empty for now.";
-
+  const resultCount = cats.reduce((n, c) => n + c.dishes.length, 0);
   // --- table + ordering ---
   const [tableLabel, setTableLabel] = useState<string | null>(null);
   const [tableChecked, setTableChecked] = useState(!table);
@@ -132,18 +150,27 @@ export function CustomerMenu({ data, table }: { data: PublicMenuData; table: str
       });
   }, [table, branchId]);
   const ordersOn = planFeatures(r.plan).ordering;
-  const canOrder = !!tableLabel && ordersOn && !peeking;
-  const blockedReason = !table
-    ? "Scan the code on your table to order."
-    : !tableChecked
-      ? "Finding your table…"
-      : !tableLabel
-        ? "We couldn't find that table. Ask the staff?"
-        : !ordersOn
-          ? "Order with the staff — they'll sort you out."
-          : peeking
-            ? `This is the ${shownMenu?.name} menu. Ordering's from ${activeMenu?.name} right now.`
-            : "Sold out, sorry.";
+  const scheduled =
+    !!activeMenu &&
+    (!activeMenu.schedules.length ||
+      pickActiveMenu(
+        data.menus.map((m, i) => ({ id: m.id, sort: i })),
+        schedules,
+        clock,
+        true,
+      ) !== null);
+  const canOrder = scheduled && hours.open && !!tableLabel && ordersOn && !peeking;
+  const blockedReason = !ordersOn
+    ? "Order directly with the restaurant."
+    : !hours.open || !scheduled
+      ? "Ordering is closed. You can still browse the menu."
+      : peeking
+        ? `Preview only. Switch to ${activeMenu?.name} to order.`
+        : !table
+          ? "Scan the QR code at your table to order."
+          : !tableChecked
+            ? "Checking your table…"
+            : "We couldn’t verify your table. Scan again or ask a member of staff.";
 
   // --- events ---
   useEffect(() => {
@@ -192,24 +219,83 @@ export function CustomerMenu({ data, table }: { data: PublicMenuData; table: str
     );
     logEvent(branchId, "add_to_cart", d.id);
     setOpenDish(null);
-    setTimeout(
-      () => bounce.start({ scale: [1, 1.08, 0.97, 1], transition: { duration: 0.45 } }),
-      60,
-    );
+    if (!reduceMotion)
+      setTimeout(
+        () => bounce.start({ scale: [1, 1.08, 0.97, 1], transition: { duration: 0.45 } }),
+        60,
+      );
   };
 
   // --- placed order ---
-  const orderKey = `thaal:order:${r.slug}`;
+  const orderKey = `thaal:order:${scope}`;
+  const [history, setHistory] = useState<StoredOrder[]>([]);
+  const pendingKey = cartKey + ":pending";
+  const pending = useRef(false);
+  useEffect(() => {
+    try {
+      setHistory(JSON.parse(localStorage.getItem(orderKey + ":history") || "[]"));
+    } catch {
+      /* optional history */
+    }
+  }, [orderKey]);
   const [order, setOrder] = useState<StoredOrder | null>(null);
   const [statusOpen, setStatusOpen] = useState(false);
   useEffect(() => {
     try {
       const s = localStorage.getItem(orderKey);
       if (s) setOrder(JSON.parse(s));
+      else {
+        const old = localStorage.getItem("thaal:order:" + r.slug);
+        if (old) {
+          const previous = JSON.parse(old);
+          localStorage.setItem(orderKey, old);
+          localStorage.removeItem("thaal:order:" + r.slug);
+          setOrder(previous);
+        }
+      }
     } catch {
       /* ignore */
     }
-  }, [orderKey]);
+  }, [orderKey, r.slug]);
+  // Look up a lost acknowledgement even when service ended during the outage.
+  useEffect(() => {
+    let active = true;
+    async function recover() {
+      try {
+        const raw = sessionStorage.getItem(pendingKey);
+        if (!table || !raw || pending.current) return;
+        const { data } = await pilot.rpc("find_receipt", {
+          p_key: JSON.parse(raw).p_key,
+          p_branch: branchId,
+          p_table: table,
+        });
+        const receipt = data?.[0];
+        if (!active || !receipt || pending.current || sessionStorage.getItem(pendingKey) !== raw)
+          return;
+        setOrder(receipt);
+        setStatusOpen(true);
+        setCartOpen(false);
+        setLines([]);
+        sessionStorage.removeItem(pendingKey);
+        sessionStorage.removeItem(cartKey);
+        localStorage.setItem(orderKey, JSON.stringify(receipt));
+        const prior: StoredOrder[] = JSON.parse(
+          localStorage.getItem(orderKey + ":history") || "[]",
+        );
+        const recent = [receipt, ...prior.filter((o) => o.id !== receipt.id)].slice(0, 5);
+        setHistory(recent);
+        localStorage.setItem(orderKey + ":history", JSON.stringify(recent));
+      } catch {
+        /* Keep the same request ID for a manual retry. */
+      }
+    }
+    void recover();
+    window.addEventListener("online", recover);
+    return () => {
+      active = false;
+      window.removeEventListener("online", recover);
+    };
+  }, [branchId, table, pendingKey, cartKey, orderKey]);
   const { info, missing, reconnecting } = useOrderStatus(order);
   useEffect(() => {
     if (missing) {
@@ -224,7 +310,9 @@ export function CustomerMenu({ data, table }: { data: PublicMenuData; table: str
   }, [missing, orderKey]);
 
   const place = async (note: string) => {
-    if (!table || placing || !lines.length) return;
+    if (!table || placing || pending.current || !lines.length) return;
+    if (!navigator.onLine) return setPlaceError("Offline. Reconnect to confirm this order.");
+    if (!hours.open || !scheduled || peeking) return setPlaceError(blockedReason);
     if (!ordersOn || !tableLabel)
       return setPlaceError("Scan your table code again to confirm your order.");
     const dishes = activeMenu?.categories.flatMap((category) => category.dishes) ?? [];
@@ -241,33 +329,63 @@ export function CustomerMenu({ data, table }: { data: PublicMenuData; table: str
         );
       }
     }
+    pending.current = true;
     setPlacing(true);
     setPlaceError(null);
-    const { data: res, error } = await supabase.rpc("place_order", {
-      p_branch_id: branchId,
-      p_table: table,
-      p_items: toOrderItems(lines),
-      p_payment_method: "counter",
-      ...(note ? { p_note: note } : {}),
-    });
-    setPlacing(false);
-    const row = res?.[0];
-    if (error || !row)
-      return setPlaceError(
-        error?.code === "P0001"
-          ? error.message
-          : "We couldn’t confirm this order. Check with staff before sending it again.",
-      );
-    const stored = { id: row.order_id, token: row.tracking_token };
-    setOrder(stored);
     try {
-      localStorage.setItem(orderKey, JSON.stringify(stored));
+      const prior = sessionStorage.getItem(pendingKey);
+      const payload = {
+        p_branch: branchId,
+        p_table: table,
+        p_items: pricedItems(lines),
+        p_note: note || null,
+        p_currency: cur,
+      };
+      const request = prior ? JSON.parse(prior) : { ...payload, p_key: crypto.randomUUID() };
+      if (
+        prior &&
+        JSON.stringify(request) !== JSON.stringify({ ...payload, p_key: request.p_key })
+      ) {
+        if (
+          !window.confirm(
+            "Your last order is unconfirmed. Check with staff first. Have they confirmed it was NOT received?",
+          )
+        )
+          return;
+        sessionStorage.removeItem(pendingKey);
+        return setPlaceError("Review the new basket before sending.");
+      }
+      sessionStorage.setItem(pendingKey, JSON.stringify(request));
+      const { data: res, error } = await pilot.rpc("checkout", request);
+      const row = res?.[0];
+      if (error?.code === "P0001") {
+        sessionStorage.removeItem(pendingKey);
+        return setPlaceError(error.message);
+      }
+      if (!row || error) throw new Error();
+      const stored = { id: row.order_id, token: row.tracking_token };
+      setOrder(stored);
+      try {
+        localStorage.setItem(orderKey, JSON.stringify(stored));
+        const recent = [stored, ...history.filter((o) => o.id !== stored.id)].slice(0, 5);
+        setHistory(recent);
+        localStorage.setItem(orderKey + ":history", JSON.stringify(recent));
+      } catch {
+        /* ignore */
+      }
+      sessionStorage.removeItem(cartKey);
+      sessionStorage.removeItem(pendingKey);
+      setLines([]);
+      setCartOpen(false);
+      setStatusOpen(true);
     } catch {
-      /* ignore */
+      setPlaceError(
+        "Order unconfirmed. Keep this tab open and retry the same basket or check with staff.",
+      );
+    } finally {
+      pending.current = false;
+      setPlacing(false);
     }
-    setLines([]);
-    setCartOpen(false);
-    setStatusOpen(true);
   };
   const newOrder = () => {
     setOrder(null);
@@ -309,11 +427,11 @@ export function CustomerMenu({ data, table }: { data: PublicMenuData; table: str
       p_type: type,
     });
     if (error && !error.message.includes("on its way")) {
-      toast("Couldn't reach the staff. Give them a wave?");
+      toast("Couldn’t send the request. Try again or ask a member of staff.");
       setCooldown((c) => ({ ...c, [type]: 0 }));
       return;
     }
-    toast(type === "waiter" ? "Someone's on their way." : "The bill's coming over.");
+    toast(type === "waiter" ? "Waiter request sent." : "Bill requested.");
   };
   const cooling = (t: string) => (cooldown[t] ?? 0) > Date.now();
 
@@ -327,6 +445,7 @@ export function CustomerMenu({ data, table }: { data: PublicMenuData; table: str
   }, [cats]);
   useEffect(() => {
     const onScroll = () => {
+      setShowSearchShortcut((searchBox.current?.getBoundingClientRect().bottom ?? 1) < 0);
       if (Date.now() < lock.current) return;
       let id = cats[0]?.id ?? "";
       for (const c of cats) {
@@ -335,6 +454,7 @@ export function CustomerMenu({ data, table }: { data: PublicMenuData; table: str
       }
       setActiveCat(id);
     };
+    onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, [cats]);
@@ -342,19 +462,19 @@ export function CustomerMenu({ data, table }: { data: PublicMenuData; table: str
     const row = pillRow.current;
     const btn = row?.querySelector<HTMLElement>(`[data-pill="${activeCat}"]`);
     if (row && btn)
-      row.scrollTo({
+      row.scrollTo?.({
         left: btn.offsetLeft - row.clientWidth / 2 + btn.clientWidth / 2,
-        behavior: "smooth",
+        behavior: reduceMotion ? "instant" : "smooth",
       });
-  }, [activeCat]);
+  }, [activeCat, reduceMotion]);
   const jump = (id: string) => {
     setActiveCat(id);
     const el = sections.current[id];
     if (!el) return;
-    lock.current = Date.now() + 700;
+    lock.current = Date.now() + (reduceMotion ? 0 : 700);
     window.scrollTo({
       top: el.getBoundingClientRect().top + window.scrollY - STICKY_H - 8,
-      behavior: "smooth",
+      behavior: reduceMotion ? "instant" : "smooth",
     });
   };
 
@@ -374,177 +494,255 @@ export function CustomerMenu({ data, table }: { data: PublicMenuData; table: str
     .join("&");
   const count = cartCount(lines);
   const firstDishId = cats[0]?.dishes[0]?.id;
+  const [brokenCover, setBrokenCover] = useState("");
+  const [brokenLogo, setBrokenLogo] = useState("");
+  const hasCover = cover && cover !== brokenCover;
+  const track = !!order && !statusOpen;
+  const hasCart = !!tableLabel && count > 0;
 
   return (
     <div
       style={themeStyle(theme)}
-      className={cn("min-h-dvh bg-background text-foreground", dark && "dark")}
+      className={cn(
+        "min-h-dvh bg-background text-foreground font-sans [overflow-wrap:anywhere]",
+        dark && "dark",
+      )}
     >
-      <div className="relative mx-auto min-h-dvh max-w-md pb-40 sm:border-x sm:border-hairline">
-        {/* Cover */}
-        <header>
-          <div className="relative aspect-[4/3] w-full overflow-hidden bg-mist">
-            {cover && (
-              <img
-                src={sized(cover, 900, 675)}
-                srcSet={
-                  cover.includes("unsplash")
-                    ? `${sized(cover, 600, 450)} 600w, ${sized(cover, 900, 675)} 900w`
-                    : undefined
-                }
-                sizes="(max-width: 448px) 100vw, 448px"
-                alt={`Inside ${r.name}`}
-                fetchPriority="high"
-                className="h-full w-full object-cover"
-              />
-            )}
-          </div>
-          <div className="px-5">
-            <div className="relative -mt-9">
-              {logo ? (
+      <div
+        className={cn(
+          "relative mx-auto max-w-5xl md:px-8",
+          tableLabel || track ? "pb-[calc(9rem+env(safe-area-inset-bottom))]" : "pb-8",
+        )}
+      >
+        <header
+          className={cn("md:pt-8", hasCover && "md:grid md:grid-cols-2 md:items-center md:gap-8")}
+        >
+          {hasCover && (
+            <img
+              alt=""
+              src={sized(cover, 900, 675)}
+              fetchPriority="high"
+              onError={() => setBrokenCover(cover)}
+              className="h-32 w-full object-cover min-[375px]:h-36 sm:h-52 md:order-2 md:h-60 md:rounded-xl"
+            />
+          )}
+          <div className={cn("relative px-5 md:px-0", hasCover ? "-mt-7 md:mt-0" : "pt-6 md:pt-0")}>
+            <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
+              {logo && logo !== brokenLogo ? (
                 <img
                   src={sized(logo, 144, 144)}
-                  alt={`${r.name} logo`}
-                  className="h-[72px] w-[72px] rounded-full border-4 border-background object-cover"
+                  alt=""
+                  onError={() => setBrokenLogo(logo)}
+                  className="size-16 rounded-full border-4 border-background bg-card object-cover"
                 />
               ) : (
-                <div className="grid h-[72px] w-[72px] place-items-center rounded-full border-4 border-background bg-marigold font-display text-xl text-accent-foreground">
+                <div
+                  aria-hidden
+                  className="grid size-16 place-items-center rounded-full border-4 border-background bg-marigold font-display text-lg text-accent-foreground"
+                >
                   {initials}
                 </div>
               )}
+              <p className="mb-1 flex min-h-6 items-center gap-2 text-sm font-medium">
+                <span
+                  className={cn(
+                    "size-2 rounded-full",
+                    hours.open ? "bg-teal" : "bg-muted-foreground",
+                  )}
+                  aria-hidden
+                />
+                {hours.label}
+              </p>
             </div>
-            <h1 className="mt-3 text-[2.6rem] leading-[0.95]">{r.name}</h1>
+            <h1 className="mt-3 text-[2.25rem] leading-[1.02] md:text-5xl">{r.name}</h1>
+            <p className="mt-2 flex items-center gap-1.5 text-sm text-muted-foreground">
+              <MapPin size={15} aria-hidden className="shrink-0" />
+              {data.branch.name}
+              {tableLabel && <strong className="text-foreground">· Table {tableLabel}</strong>}
+            </p>
             {r.description && (
-              <p className="mt-3 max-w-[34ch] text-sm leading-relaxed text-muted-foreground">
+              <p className="mt-3 max-w-prose text-[15px] leading-snug text-muted-foreground">
                 {r.description}
               </p>
             )}
-            <p className="mt-4 flex items-center gap-2 text-sm">
-              <span
-                className={cn("h-1.5 w-1.5 rounded-full", hours.open ? "bg-teal" : "bg-marigold")}
-              />
-              {hours.label}
-              <span className="text-muted-foreground">· {data.branch.name}</span>
-            </p>
           </div>
         </header>
-
-        {/* Menu label + switcher + table note */}
-        <div className="mt-6 border-t border-hairline px-5 pt-4 text-xs">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
-            <p className="text-muted-foreground">
-              <span className="text-foreground">{activeMenu?.name}</span>
-              {activeUntil ? `, until ${activeUntil}` : ""}
-            </p>
-            {data.menus.length > 1 && (
-              <div className="flex gap-3">
-                {data.menus.map((m) => (
-                  <button
-                    key={m.id}
-                    onClick={() => {
-                      setViewMenuId(m.id === activeMenuId ? null : m.id);
-                      window.scrollTo({ top: 0, behavior: "smooth" });
-                    }}
-                    className={cn(
-                      "underline-offset-4",
-                      m.id === shownMenuId
-                        ? "text-foreground underline decoration-marigold"
-                        : "text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    {m.id === activeMenuId ? "Now" : `Peek: ${m.name}`}
-                  </button>
-                ))}
+        <div className="mx-5 mt-4 border-t border-hairline pt-3 md:mx-0 md:mt-7">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {data.menus.length > 1 ? (
+              <label className="relative flex max-w-full items-center">
+                <select
+                  aria-label="Choose menu"
+                  value={shownMenuId}
+                  className="h-11 max-w-full appearance-none truncate rounded-lg border border-input bg-card pr-9 pl-3 font-medium"
+                  onChange={(e) => {
+                    setViewMenuId(e.target.value === activeMenuId ? null : e.target.value);
+                    clearFilters();
+                  }}
+                >
+                  {data.menus.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                      {m.id === activeMenuId && scheduled && hours.open ? " · Serving now" : ""}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  aria-hidden
+                  size={17}
+                  className="pointer-events-none absolute right-3"
+                />
+              </label>
+            ) : (
+              <span className="font-semibold">{shownMenu?.name ?? "Menu"}</span>
+            )}
+            {!peeking && activeUntil && hours.open && (
+              <span className="inline-flex items-center gap-1 text-sm text-muted-foreground">
+                <Clock3 size={15} aria-hidden />
+                Until {friendlyTime(activeUntil)}
+              </span>
+            )}
+          </div>
+          <p role="status" className="mt-1 text-sm text-muted-foreground">
+            {canOrder
+              ? "Choose a dish to customise your order. Pay at the counter."
+              : blockedReason}
+          </p>
+          {history.length > 0 && (
+            <details className="mt-3 text-sm">
+              <summary className="cursor-pointer py-2">
+                Recent orders at this table ({history.length})
+              </summary>
+              {history.map((o, i) => (
+                <button
+                  key={o.id}
+                  className="mr-5 inline-flex min-h-11 items-center gap-1 underline underline-offset-4"
+                  onClick={() => {
+                    setOrder(o);
+                    setStatusOpen(true);
+                  }}
+                >
+                  {i === 0 ? "Latest" : "Order"} · {o.id.slice(0, 6)}
+                </button>
+              ))}
+            </details>
+          )}
+          <div className="mt-4 flex flex-wrap gap-2">
+            <label className="flex min-h-11 min-w-0 flex-[1_1_7rem] items-center gap-2 rounded-lg border border-input bg-card px-3 focus-within:ring-2 focus-within:ring-foreground">
+              <Search size={17} className="shrink-0 text-muted-foreground" aria-hidden />
+              <input
+                className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
+                ref={searchBox}
+                aria-label="Search dishes and ingredients"
+                type="search"
+                value={search}
+                placeholder="Search"
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </label>
+            <div className="flex gap-2">
+              {(
+                [
+                  ["Veg", veg, setVeg, Leaf],
+                  ["Spicy", spicy, setSpicy, Flame],
+                ] as const
+              ).map(([label, on, set, Icon]) => (
+                <button
+                  key={label}
+                  aria-label={label === "Veg" ? "Vegetarian" : label}
+                  aria-pressed={on}
+                  onClick={() => set(!on)}
+                  className={cn(
+                    "flex min-h-11 items-center gap-1.5 rounded-lg border px-2 min-[375px]:px-2.5 text-sm font-medium transition-colors",
+                    on ? "border-ink bg-ink text-paper" : "border-input hover:bg-secondary",
+                  )}
+                >
+                  <Icon
+                    aria-hidden
+                    size={15}
+                    className={on ? "text-paper" : label === "Veg" ? "text-teal-ink" : "text-alert"}
+                  />
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div role="status" className="text-sm text-muted-foreground">
+            {filtered && (
+              <div className="flex items-center justify-between">
+                <span>
+                  {resultCount} {resultCount === 1 ? "dish" : "dishes"} found
+                </span>
+                <button
+                  onClick={clearFilters}
+                  className="min-h-11 text-foreground underline underline-offset-4"
+                >
+                  Clear all
+                </button>
               </div>
             )}
           </div>
-          {peeking && (
-            <p className="mt-3 rounded-lg bg-secondary px-3 py-2 text-muted-foreground">
-              You're peeking at {shownMenu?.name}
-              {shownMenu?.schedules[0]
-                ? ` (${shownMenu.schedules[0].start_time}–${shownMenu.schedules[0].end_time})`
-                : ""}
-              . Look, don't order.
-            </p>
-          )}
-          {!table && (
-            <p className="mt-3 text-muted-foreground">
-              Just browsing? Scan the code on your table to order.
-            </p>
-          )}
-          {table && tableChecked && tableLabel && ordersOn && !peeking && (
-            <p className="mt-3 text-muted-foreground">Table {tableLabel}. Hungry? Start here.</p>
-          )}
-          {table && tableChecked && !tableLabel && (
-            <p className="mt-3 text-alert">We couldn't find that table. Ask the staff?</p>
-          )}
         </div>
-
-        {/* Filters */}
-        <div className="mt-4 flex gap-2 px-5">
-          {(
-            [
-              ["Veg", veg, setVeg],
-              ["Spicy", spicy, setSpicy],
-            ] as const
-          ).map(([label, on, set]) => (
-            <button
-              key={label}
-              aria-pressed={on}
-              onClick={() => set(!on)}
-              className={cn(
-                "rounded-full border px-3.5 py-1 text-xs transition-colors",
-                on
-                  ? label === "Veg"
-                    ? "border-teal bg-teal-ink text-paper"
-                    : "border-alert bg-alert text-paper"
-                  : "border-hairline text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        {/* Sticky category pills */}
-        {cats.length > 0 && (
+        {(cats.length > 1 || resultCount > 6) && (
           <nav
-            className="sticky top-0 z-20 mt-3 border-b border-hairline bg-background/95 backdrop-blur-sm"
+            aria-label="Menu sections"
+            className="sticky top-0 z-20 mt-2 flex items-center border-b border-hairline bg-background/95 backdrop-blur-md"
             style={{ height: STICKY_H }}
           >
             <div
               ref={pillRow}
-              className="no-scrollbar flex h-full items-center overflow-x-auto px-3"
+              className="no-scrollbar relative flex h-full min-w-0 flex-1 gap-6 overflow-x-auto px-5 md:px-0"
             >
-              {cats.length > 0 && (
-                <PillGroup
-                  id="menu-pill"
-                  className="[&>button]:shrink-0"
-                  value={activeCat}
-                  onChange={jump}
-                  items={cats.map((c) => ({ value: c.id, label: c.name }))}
-                />
-              )}
+              {cats.map((c) => (
+                <button
+                  key={c.id}
+                  data-pill={c.id}
+                  aria-current={activeCat === c.id ? "location" : undefined}
+                  onClick={() => jump(c.id)}
+                  className={cn(
+                    "relative shrink-0 text-sm font-semibold focus-visible:outline-offset-[-3px]",
+                    activeCat === c.id
+                      ? "text-foreground"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {c.name}
+                  {activeCat === c.id && (
+                    <span
+                      aria-hidden
+                      className="absolute inset-x-0 bottom-0 h-[3px] rounded-t bg-marigold"
+                    />
+                  )}
+                </button>
+              ))}
             </div>
-          </nav>
-        )}
-        <PillDataAttrs row={pillRow} ids={cats.map((c) => c.id)} />
-
-        {/* Dishes */}
-        {cats.length === 0 ? (
-          <div className="px-5 py-20">
-            <p className="font-display text-3xl leading-tight">{emptyCopy}</p>
-            {(veg || spicy) && (
+            {showSearchShortcut && (
               <button
+                aria-label="Jump to menu search"
                 onClick={() => {
-                  setVeg(false);
-                  setSpicy(false);
+                  searchBox.current?.focus({ preventScroll: true });
+                  searchBox.current?.scrollIntoView({
+                    block: "center",
+                    behavior: reduceMotion ? "instant" : "smooth",
+                  });
                 }}
-                className="mt-4 text-sm underline underline-offset-4"
+                className="grid size-11 shrink-0 place-items-center border-l border-hairline"
               >
-                Show everything
+                <Search size={18} aria-hidden />
               </button>
             )}
+          </nav>
+        )}
+        {cats.length === 0 ? (
+          <div className="mx-5 my-8 border-y border-hairline py-10 md:mx-0">
+            <p className="font-display text-2xl">
+              {filtered ? "No matching dishes" : "No dishes on this menu yet"}
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {filtered
+                ? "Try a different name or clear the filters."
+                : "Ask the staff what’s available today."}
+            </p>
           </div>
         ) : (
           cats.map((c) => (
@@ -553,69 +751,92 @@ export function CustomerMenu({ data, table }: { data: PublicMenuData; table: str
               ref={(el) => {
                 sections.current[c.id] = el;
               }}
-              className="px-5 pt-8"
+              className="mx-5 pt-6 md:mx-0 md:pt-8"
               aria-labelledby={`cat-${c.id}`}
             >
-              <h2 id={`cat-${c.id}`} className="eyebrow mb-4 font-sans">
+              <h2
+                id={`cat-${c.id}`}
+                className="flex items-baseline gap-2 text-[1.65rem] leading-tight md:text-3xl"
+              >
                 {c.name}
+                <span className="font-sans text-sm font-normal tracking-normal text-muted-foreground">
+                  {c.dishes.length}
+                </span>
               </h2>
-              <div className="space-y-9">
+              <div className="mt-1 grid gap-x-10 md:grid-cols-2">
                 {c.dishes.map((d) => {
                   const out = isOut(d);
                   return (
                     <button
                       key={d.id}
                       onClick={() => openSheet(d)}
-                      className="block w-full text-left"
-                      aria-label={`${d.name}, ${formatPrice(d.price, cur)}${out ? ", sold out" : ""}`}
+                      aria-haspopup="dialog"
+                      className="group flex min-w-0 items-center gap-4 border-b border-hairline py-4 text-left focus-visible:outline-offset-4"
                     >
-                      <div className="relative">
-                        <DishImage
-                          url={d.photo_url}
-                          alt=""
-                          w={540}
-                          ratio={0.66}
-                          sizes="(max-width: 448px) 90vw, 408px"
-                          eager={d.id === firstDishId}
-                          dim={out}
-                          className="rounded-lg"
-                        />
-                        <div className="absolute top-3 left-3 flex gap-1.5">
-                          {out && <Tag kind="soldout">Sold out</Tag>}
-                          {isSpecial(d) && !out && (
-                            <Tag
-                              kind="soldout"
-                              className="border-marigold bg-marigold text-accent-foreground"
-                            >
-                              Today's special
-                            </Tag>
-                          )}
-                        </div>
-                      </div>
-                      <div className="mt-3 flex items-baseline justify-between gap-4">
-                        <h3
+                      <span className="min-w-0 flex-1">
+                        {isSpecial(d) && !out && (
+                          <span className="mb-1 block text-xs font-semibold text-highlight">
+                            Today’s special
+                          </span>
+                        )}
+                        <span
                           className={cn(
-                            "text-[1.45rem] leading-tight",
+                            "block font-display text-xl leading-tight",
                             out && "text-muted-foreground",
                           )}
                         >
                           {d.name}
-                        </h3>
-                        <span className="shrink-0 text-[15px] tabular-nums">
-                          {formatPrice(d.price, cur)}
                         </span>
-                      </div>
-                      {d.short_description && (
-                        <p className="mt-1 text-sm leading-snug text-muted-foreground">
-                          {d.short_description}
-                        </p>
-                      )}
-                      {(d.is_veg || d.is_spicy) && (
-                        <div className="mt-2 flex gap-1.5">
-                          {d.is_veg && <Tag kind="veg">veg</Tag>}
-                          {d.is_spicy && <Tag kind="spicy">spicy</Tag>}
-                        </div>
-                      )}
+                        {d.short_description && (
+                          <span className="mt-1 line-clamp-2 text-sm leading-snug text-muted-foreground">
+                            {d.short_description}
+                          </span>
+                        )}
+                        <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                          <span className="font-semibold tabular-nums">
+                            {formatPrice(d.price, cur)}
+                          </span>
+                          {out && (
+                            <span className="text-sm font-semibold text-alert">Sold out</span>
+                          )}
+                          {d.is_veg && (
+                            <span className="inline-flex items-center gap-1 text-xs text-teal-ink">
+                              <Leaf size={13} aria-hidden />
+                              Veg
+                            </span>
+                          )}
+                          {d.is_spicy && (
+                            <span className="inline-flex items-center gap-1 text-xs text-alert">
+                              <Flame size={13} aria-hidden />
+                              Spicy
+                            </span>
+                          )}
+                        </span>
+                      </span>
+                      <span className="relative shrink-0 min-w-9 min-h-9">
+                        {d.photo_url && (
+                          <DishImage
+                            key={d.photo_url}
+                            url={d.photo_url}
+                            alt=""
+                            w={360}
+                            ratio={1}
+                            sizes="(max-width: 400px) 27vw, 128px"
+                            eager={d.id === firstDishId}
+                            dim={out}
+                            className="w-[clamp(5.4rem,27vw,8rem)] rounded-xl"
+                          />
+                        )}
+                        <span
+                          aria-hidden
+                          className={cn(
+                            "grid size-9 place-items-center rounded-full border border-hairline bg-card shadow-sm transition-colors group-hover:bg-ink group-hover:text-paper",
+                            d.photo_url && "absolute -right-1 -bottom-1",
+                          )}
+                        >
+                          {canOrder && !out ? <Plus size={18} /> : <ChevronRight size={17} />}
+                        </span>
+                      </span>
                     </button>
                   );
                 })}
@@ -623,80 +844,87 @@ export function CustomerMenu({ data, table }: { data: PublicMenuData; table: str
             </section>
           ))
         )}
-        <p className="px-5 pt-14 text-center text-[11px] text-muted-foreground">Powered by Thaal</p>
+        <footer className="mt-10 text-center text-xs text-muted-foreground">
+          <div className="truck-border mx-auto mb-3 w-28" />
+          Powered by Thaal
+        </footer>
       </div>
-
-      {/* Floating actions */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 mx-auto max-w-md px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        {tableLabel && (
-          <div className="pointer-events-auto mb-3 flex justify-end gap-2">
-            <ServiceButton
-              label="Call waiter"
-              busyLabel="On their way"
-              cooling={cooling("waiter")}
-              onClick={() => callService("waiter")}
-            />
-            <ServiceButton
-              label="Ask for the bill"
-              busyLabel="Bill's coming"
-              cooling={cooling("bill")}
-              onClick={() => callService("bill")}
-            />
+      {(tableLabel || track) && (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-hairline bg-background/95 backdrop-blur-lg">
+          <div className="mx-auto max-w-5xl px-4 pb-[max(.5rem,env(safe-area-inset-bottom))] md:px-8">
+            {tableLabel && (
+              <div className="flex items-center justify-between gap-2 text-sm">
+                <span className="max-w-[32%] truncate font-semibold">Table {tableLabel}</span>
+                <div className="flex gap-4">
+                  <ServiceButton
+                    label="Call waiter"
+                    cooling={cooling("waiter")}
+                    onClick={() => callService("waiter")}
+                    icon={BellRing}
+                  />
+                  <ServiceButton
+                    label="Get bill"
+                    cooling={cooling("bill")}
+                    onClick={() => callService("bill")}
+                    icon={ReceiptText}
+                  />
+                </div>
+              </div>
+            )}
+            <div className="flex gap-2">
+              <AnimatePresence>
+                {track && (
+                  <motion.button
+                    key="order"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    onClick={() => setStatusOpen(true)}
+                    className={cn(
+                      "flex min-h-12 items-center justify-center gap-2 rounded-lg border border-ink px-3 text-sm font-semibold",
+                      !hasCart && "flex-1",
+                      !tableLabel && "mt-2",
+                    )}
+                  >
+                    <span>Track order</span>
+                    {!hasCart && (
+                      <span role="status" className="font-normal text-muted-foreground">
+                        ·{" "}
+                        {reconnecting
+                          ? "Reconnecting…"
+                          : info?.status === "new"
+                            ? "Received"
+                            : (info?.status ?? "Checking…")}
+                      </span>
+                    )}
+                  </motion.button>
+                )}
+                {hasCart && (
+                  <motion.button
+                    key="cart"
+                    animate={bounce}
+                    onClick={() => setCartOpen(true)}
+                    className="flex min-h-12 min-w-0 flex-1 flex-wrap items-center justify-between gap-1 rounded-lg bg-ink px-3 py-2 text-sm font-semibold text-paper"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <span className="grid size-6 place-items-center rounded-full bg-paper text-xs text-ink">
+                        {count}
+                      </span>
+                      View cart
+                    </span>
+                    <span className="tabular-nums">{formatPrice(cartTotal(lines), cur)}</span>
+                  </motion.button>
+                )}
+              </AnimatePresence>
+            </div>
           </div>
-        )}
-        <AnimatePresence>
-          {order && !statusOpen && count === 0 && (
-            <motion.button
-              key="order"
-              initial={{ y: 80 }}
-              animate={{ y: 0 }}
-              exit={{ y: 80 }}
-              transition={{ type: "spring", stiffness: 400, damping: 32 }}
-              onClick={() => setStatusOpen(true)}
-              className="pointer-events-auto flex w-full items-center justify-between rounded-lg border border-ink bg-background px-4 py-3.5 text-sm"
-            >
-              <span>
-                Your order ·{" "}
-                <span className="capitalize">
-                  {reconnecting ? "Reconnecting…" : (info?.status ?? "…")}
-                </span>
-              </span>
-              <span className="underline underline-offset-4">Track</span>
-            </motion.button>
-          )}
-          {canOrder && count > 0 && (
-            <motion.div
-              key="cart"
-              initial={{ y: 80 }}
-              animate={{ y: 0 }}
-              exit={{ y: 80 }}
-              transition={{ type: "spring", stiffness: 400, damping: 32 }}
-              className="pointer-events-auto"
-            >
-              <motion.button
-                animate={bounce}
-                onClick={() => setCartOpen(true)}
-                className="flex w-full items-center justify-between rounded-lg bg-ink px-4 py-3.5 text-sm text-paper"
-              >
-                <span className="flex items-center gap-2.5">
-                  <span className="grid h-6 min-w-6 place-items-center rounded-full bg-marigold px-1.5 text-xs font-semibold text-accent-foreground tabular-nums">
-                    {count}
-                  </span>
-                  item{count > 1 ? "s" : ""} ·{" "}
-                  <span className="tabular-nums">{formatPrice(cartTotal(lines), cur)}</span>
-                </span>
-                <span className="underline underline-offset-4">View order</span>
-              </motion.button>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-
+        </div>
+      )}
       <DishSheet
         dish={openDish ? { ...openDish, is_special: isSpecial(openDish) } : openDish}
         currency={cur}
         canOrder={canOrder && !!openDish && !isOut(openDish)}
-        blockedReason={openDish && isOut(openDish) ? "Sold out for today. Sorry!" : blockedReason}
+        blockedReason={openDish && isOut(openDish) ? "This dish is sold out." : blockedReason}
         onClose={() => setOpenDish(null)}
         onAdd={add}
       />
@@ -708,6 +936,7 @@ export function CustomerMenu({ data, table }: { data: PublicMenuData; table: str
           currency={cur}
           tableLabel={tableLabel}
           onQty={(k, q) => {
+            setPlaceError(null);
             if (q <= 0 && lines.length === 1) {
               setCartOpen(false);
               setPlaceError(null);
@@ -715,6 +944,7 @@ export function CustomerMenu({ data, table }: { data: PublicMenuData; table: str
             setLines((ls) => setQty(ls, k, q));
           }}
           onNote={(k, n) => {
+            setPlaceError(null);
             const edited = setLineNote(lines, k, n);
             if (edited) setLines(edited);
             else toast("Note unchanged. Reduce the quantity to combine up to 20 identical items.");
@@ -722,6 +952,7 @@ export function CustomerMenu({ data, table }: { data: PublicMenuData; table: str
           onPlace={(n) => place(n)}
           placing={placing}
           error={placeError}
+          blockedReason={canOrder ? null : blockedReason}
         />
       )}
       {order && (
@@ -739,43 +970,28 @@ export function CustomerMenu({ data, table }: { data: PublicMenuData; table: str
   );
 }
 
-/** Tag pill buttons with their category id so the row can scroll the active one into view. */
-function PillDataAttrs({
-  row,
-  ids,
-}: {
-  row: React.RefObject<HTMLDivElement | null>;
-  ids: string[];
-}) {
-  useEffect(() => {
-    row.current?.querySelectorAll("button").forEach((b, i) => {
-      if (ids[i]) b.setAttribute("data-pill", ids[i]!);
-    });
-  });
-  return null;
-}
-
 function ServiceButton({
   label,
-  busyLabel,
   cooling,
   onClick,
+  icon: Icon,
 }: {
   label: string;
-  busyLabel: string;
   cooling: boolean;
   onClick: () => void;
+  icon: typeof BellRing;
 }) {
   return (
     <button
       onClick={onClick}
       disabled={cooling}
       className={cn(
-        "rounded-full border border-hairline bg-background/95 px-3.5 py-2 text-xs backdrop-blur-sm transition-colors",
-        cooling ? "text-muted-foreground" : "text-foreground hover:border-ink",
+        "inline-flex min-h-11 items-center justify-center gap-2 text-sm font-medium",
+        cooling ? "text-teal-ink" : "hover:underline underline-offset-4",
       )}
     >
-      {cooling ? busyLabel : label}
+      {cooling ? <Check size={16} aria-hidden /> : <Icon size={16} aria-hidden />}
+      {cooling ? (label === "Call waiter" ? "Waiter called" : "Bill requested") : label}
     </button>
   );
 }

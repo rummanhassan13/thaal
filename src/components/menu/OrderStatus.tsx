@@ -9,15 +9,22 @@ export type StoredOrder = { id: string; token: string };
 type Status = "new" | "preparing" | "served" | "cancelled";
 type OrderInfo = {
   status: Status;
+  paid?: boolean;
   total: number;
   table_label: string | null;
-  items: { dish_id: string | null; name: string; qty: number }[];
+  items: {
+    dish_id: string | null;
+    name: string;
+    qty: number;
+    unit_price?: number;
+    addons?: { name: string }[];
+  }[];
 };
 
 const STEPS: { key: Status; label: string; copy: string }[] = [
-  { key: "new", label: "New", copy: "The kitchen has your order." },
-  { key: "preparing", label: "Preparing", copy: "Pans on. Won't be long." },
-  { key: "served", label: "Served", copy: "Enjoy. Tell us how it was?" },
+  { key: "new", label: "Received", copy: "The kitchen has your order." },
+  { key: "preparing", label: "Preparing", copy: "Your order is being prepared." },
+  { key: "served", label: "Served", copy: "Your order has been served." },
 ];
 
 /** Live order status via the private tracking token: broadcast doorbell + gentle polling fallback. */
@@ -49,6 +56,7 @@ export function useOrderStatus(order: StoredOrder | null) {
         const info = row
           ? {
               status: row.status,
+              paid: row.payment_status === "paid",
               total: Number(row.total),
               table_label: row.table_label,
               items: (row.items as OrderInfo["items"]) ?? [],
@@ -102,25 +110,28 @@ export function OrderStatusSheet({
   const idx = info ? STEPS.findIndex((s) => s.key === info.status) : 0;
   return (
     <BottomSheet open={open} onClose={onClose} label="Your order status">
-      <p className="eyebrow">Order {info?.table_label ? `· Table ${info.table_label}` : ""}</p>
+      <p className="eyebrow">
+        Order #{order.id.slice(0, 6)} {info?.table_label ? `· Table ${info.table_label}` : ""}
+      </p>
       {reconnecting && (
         <p role="status" className="mt-2 text-sm text-muted-foreground">
           Connection interrupted. We’ll retry automatically. No need to order again.
         </p>
       )}
-      {!info ? (
-        <h2 className="mt-2 text-3xl">Checking your order…</h2>
-      ) : info.status === "cancelled" ? (
-        <h2 className="mt-2 text-3xl">This one was cancelled.</h2>
-      ) : (
-        <h2 className="mt-2 text-3xl">{STEPS[Math.max(0, idx)]?.copy ?? "Sending…"}</h2>
-      )}
-
+      <div aria-live="polite">
+        {!info ? (
+          <h2 className="mt-2 text-3xl">Checking your order…</h2>
+        ) : info.status === "cancelled" ? (
+          <h2 className="mt-2 text-3xl">This order was cancelled.</h2>
+        ) : (
+          <h2 className="mt-2 text-3xl">{STEPS[Math.max(0, idx)]?.copy ?? "Sending…"}</h2>
+        )}
+      </div>
       {info && info.status !== "cancelled" && (
-        <ol className="mt-6 grid grid-cols-3 gap-2">
+        <ol aria-label="Order progress" className="mt-6 grid grid-cols-3 gap-2">
           {STEPS.map((s, i) => (
-            <li key={s.key}>
-              <div className="relative h-1 overflow-hidden rounded-full bg-mist">
+            <li key={s.key} aria-current={i === idx ? "step" : undefined}>
+              <div className="relative h-1.5 overflow-hidden rounded-full bg-mist">
                 {i <= idx && (
                   <motion.div
                     className="absolute inset-0 bg-marigold"
@@ -134,7 +145,7 @@ export function OrderStatusSheet({
               <p
                 className={cn(
                   "mt-2 text-xs",
-                  i <= idx ? "text-foreground" : "text-muted-foreground",
+                  i <= idx ? "text-foreground font-semibold" : "text-muted-foreground",
                 )}
               >
                 {s.label}
@@ -146,40 +157,58 @@ export function OrderStatusSheet({
 
       {info && (
         <>
-          <ul className="mt-6 space-y-1 text-sm">
+          <ul className="mt-6 space-y-3 text-sm">
             {info.items.map((it, i) => (
-              <li key={i} className="flex justify-between">
+              <li key={i} className="flex justify-between gap-3 [overflow-wrap:anywhere]">
                 <span>
                   {it.qty} × {it.name}
+                  {!!it.addons?.length && (
+                    <span className="mt-1 block text-muted-foreground">
+                      {it.addons.map((a) => a.name).join(", ")}
+                    </span>
+                  )}
                 </span>
+                {typeof it.unit_price === "number" && (
+                  <span className="shrink-0 tabular-nums">
+                    {formatPrice(it.unit_price * it.qty, currency)}
+                  </span>
+                )}
               </li>
             ))}
           </ul>
           <div className="mt-3 flex justify-between border-t border-hairline pt-3 text-sm">
             <span className="text-muted-foreground">
-              {info.status === "cancelled" ? "Cancelled order total" : "Total · pay at the counter"}
+              {info.status === "cancelled"
+                ? "Cancelled order total"
+                : info.paid
+                  ? "Payment recorded"
+                  : "Total · pay at the counter"}
             </span>
             <span className="tabular-nums">{formatPrice(info.total, currency)}</span>
           </div>
-          {info.status !== "cancelled" && (
+          {info.status !== "cancelled" && dedupe(info.items).length > 0 && (
             <>
               <Divider className="my-6" />
-              <p className="eyebrow mb-1">Rate your food</p>
-              <p className="mb-3 text-xs text-muted-foreground">
-                {info.status === "served"
-                  ? "Takes ten seconds. The kitchen reads every one."
-                  : "You can rate now, or once it lands."}
-              </p>
-              <div className="divide-y divide-hairline">
-                {dedupe(info.items).map((it) => (
-                  <ReviewRow key={it.dish_id} order={order} dishId={it.dish_id!} name={it.name} />
-                ))}
-              </div>
+              <details open={info.status === "served"}>
+                <summary className="cursor-pointer py-3 text-sm font-semibold">
+                  Rate your food
+                </summary>
+                <div className="divide-y divide-hairline">
+                  {dedupe(info.items).map((it) => (
+                    <ReviewRow
+                      key={order.id + it.dish_id}
+                      order={order}
+                      dishId={it.dish_id!}
+                      name={it.name}
+                    />
+                  ))}
+                </div>
+              </details>
             </>
           )}
         </>
       )}
-      <div className="mt-8 flex items-center justify-between gap-4">
+      <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
         <Button variant="link" onClick={onNewOrder}>
           Start a new order
         </Button>
@@ -234,21 +263,20 @@ function ReviewRow({ order, dishId, name }: { order: StoredOrder; dishId: string
 
   return (
     <div className="py-3">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-display text-base">{name}</span>
         {done ? (
           <span className="text-xs text-teal-ink">Thanks!</span>
         ) : (
-          <div className="flex" role="radiogroup" aria-label={`Rate ${name}`}>
+          <div className="flex" role="group" aria-label={`Rate ${name}`}>
             {[1, 2, 3, 4, 5].map((i) => (
               <button
                 key={i}
-                role="radio"
-                aria-checked={rating === i}
+                aria-pressed={rating === i}
                 aria-label={`${i} star${i > 1 ? "s" : ""}`}
                 onClick={() => setRating(i)}
                 className={cn(
-                  "px-0.5 text-xl transition-transform active:scale-90",
+                  "size-11 text-2xl transition-transform active:scale-90",
                   i <= rating ? "text-highlight" : "text-mist-deep",
                 )}
               >
@@ -263,8 +291,9 @@ function ReviewRow({ order, dishId, name }: { order: StoredOrder; dishId: string
           <input
             value={comment}
             onChange={(e) => setComment(e.target.value.slice(0, 300))}
+            aria-label={`Review of ${name}`}
             placeholder="Anything to add? (optional)"
-            className="h-9 min-w-0 flex-1 rounded-md border border-input bg-card px-2.5 text-xs focus:border-ink focus:outline-none"
+            className="h-11 min-w-0 flex-1 rounded-md border border-input bg-card px-2.5 text-base focus:border-ink focus:outline-none"
           />
           <Button size="sm" variant="ink" disabled={busy} onClick={send}>
             Send

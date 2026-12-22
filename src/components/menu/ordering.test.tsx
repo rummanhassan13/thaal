@@ -105,4 +105,19 @@ describe("guest ordering", () => {
     expect(screen.getByText("Cancelled order total")).toBeInTheDocument();
     expect(screen.queryByText(/pay at the counter/i)).toBeNull();
   });
+  it("does not ask for payment on a paid order", () => {
+    render(
+      <OrderStatusSheet
+        open
+        order={order}
+        info={{ ...row, paid: true }}
+        reconnecting={false}
+        currency="GBP"
+        onClose={vi.fn()}
+        onNewOrder={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Payment recorded")).toBeInTheDocument();
+    expect(screen.queryByText(/pay at the counter/i)).toBeNull();
+  });
 });

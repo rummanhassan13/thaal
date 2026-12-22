@@ -1,8 +1,24 @@
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Check,
+  ChevronRight,
+  Clock3,
+  QrCode,
+  Palette,
+  Utensils,
+  Store,
+} from "lucide-react";
+import { ThaalMark } from "@/components/thaal/Logo";
+import { sized } from "@/lib/unsplash";
+import { openState } from "@/lib/menu/hours";
+import { localClock } from "@/lib/menu/schedule";
+import { useNow } from "@/components/dashboard/LiveOps";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { buttonVariants, Divider } from "@/components/thaal/primitives";
+import { buttonVariants } from "@/components/thaal/primitives";
 import { useBranch } from "@/components/dashboard/BranchContext";
-import { supabase } from "@/integrations/supabase/client";
+import { pilot } from "@/lib/pilot";
 import { menuTreeQuery } from "@/lib/dashboard/menu-data";
 import { formatPrice } from "@/lib/menu/types";
 import { reportWindow } from "@/lib/dashboard/report-window";
@@ -11,13 +27,9 @@ import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/dashboard/")({ component: Overview });
 
-function greeting() {
-  const h = new Date().getHours();
-  return h < 12 ? "Morning" : h < 17 ? "Afternoon" : "Evening";
-}
-
 function Overview() {
-  const { restaurant } = Route.useRouteContext();
+  const { restaurant, user } = Route.useRouteContext();
+  const intent = localStorage.getItem("thaal.intent") ?? user.user_metadata?.["requested_plan"];
   const { branch } = useBranch();
   const branchId = branch?.id ?? "";
 
@@ -27,48 +39,32 @@ function Overview() {
     refetchInterval: 30_000,
     queryFn: async () => {
       const { from } = reportWindow(branch!.timezone, 1);
-      const [orders, requests, tables] = await Promise.all([
-        supabase
-          .from("orders")
-          .select("total, status")
-          .eq("branch_id", branchId)
-          .gte("created_at", from),
-        supabase
-          .from("service_requests")
-          .select("type")
-          .eq("branch_id", branchId)
-          .eq("status", "open"),
-        supabase
-          .from("tables")
-          .select("id", { count: "exact", head: true })
-          .eq("branch_id", branchId),
-      ]);
-      for (const result of [orders, requests, tables]) if (result.error) throw result.error;
-      const live = (orders.data ?? []).filter((o) => o.status !== "cancelled");
-      return {
-        orders: live.length,
-        revenue: live.reduce((s, o) => s + Number(o.total), 0),
-        waiter: (requests.data ?? []).filter((r) => r.type === "waiter").length,
-        byStatus: {
-          new: live.filter((o) => o.status === "new").length,
-          preparing: live.filter((o) => o.status === "preparing").length,
-          served: live.filter((o) => o.status === "served").length,
-          cancelled: (orders.data ?? []).length - live.length,
-        },
-        bill: (requests.data ?? []).filter((r) => r.type === "bill").length,
-        tables: tables.count ?? 0,
-      };
+      const { data } = await pilot
+        .rpc("overview_totals", { p_branch: branchId, p_from: from })
+        .throwOnError();
+      if (!data) throw Error("Overview unavailable");
+      return data;
     },
   });
   const tree = useQuery({ ...menuTreeQuery(branchId), enabled: !!branchId });
 
   const dishes = (tree.data ?? []).flatMap((m) => m.categories.flatMap((c) => c.dishes));
   const hoursSet = branch ? Object.values(branch.opening_hours ?? {}).some(Boolean) : false;
+  const paid = planFeatures(restaurant.plan).ordering;
+  const now = new Date(useNow(30000));
+  const zone = branch?.timezone ?? "UTC";
+  const date = now.toLocaleDateString("en-GB", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    timeZone: zone,
+  });
+  const hours = branch && hoursSet ? openState(branch.opening_hours, localClock(now, zone)) : null;
   const checklist = [
-    { done: dishes.length > 0, label: "Add your first dishes", to: "/dashboard/menu" as const },
+    { done: dishes.length > 0, label: "Add your first dish", to: "/dashboard/menu" as const },
     {
       done: dishes.length > 0 && dishes.some((d) => d.photo_url),
-      label: "Upload a few photos",
+      label: "Add a dish photo",
       to: "/dashboard/menu" as const,
     },
     { done: hoursSet, label: "Set your opening hours", to: "/dashboard/branches" as const },
@@ -76,7 +72,7 @@ function Overview() {
       ? [
           {
             done: (stats.data?.tables ?? 0) > 0,
-            label: "Create your tables",
+            label: "Create table QR codes",
             to: "/dashboard/qr" as const,
           },
         ]
@@ -87,21 +83,51 @@ function Overview() {
   const s = stats.data;
   const requests = (s?.waiter ?? 0) + (s?.bill ?? 0);
 
-  return (
-    <div className="max-w-5xl">
-      <p className="eyebrow">Overview{branch ? ` · ${branch.name}` : ""}</p>
-      <h1 className="mt-3 text-5xl leading-[0.95] md:text-7xl">
-        {greeting()}, {restaurant.name}.
-      </h1>
-      <p className="mt-4 text-muted-foreground">
-        {restaurant.published
-          ? "Your menu is live."
-          : "Your menu isn't published yet. Nobody can see it but you."}
-      </p>
+  const ready = !!tree.data && !!s && !stats.isError && !tree.isError;
+  const next = ready ? checklist.find((c) => !c.done) : undefined;
+  const photo = restaurant.cover_url || dishes.find((d) => d.photo_url)?.photo_url;
+  const action =
+    next && !restaurant.published
+      ? next
+      : paid && restaurant.published
+        ? { to: "/dashboard/orders" as const, label: "Open order board" }
+        : { to: "/dashboard/menu" as const, label: "Edit menu" };
 
+  return (
+    <div className="max-w-6xl">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <p className="eyebrow">{date}</p>
+          <h1 className="mt-2">{restaurant.name}</h1>
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+            <span className="flex items-center gap-2">
+              <span
+                className={cn(
+                  "size-2 rounded-full",
+                  restaurant.published ? "bg-teal" : "bg-marigold",
+                )}
+              />
+              {restaurant.published ? "Menu published" : "Menu in draft"}
+            </span>
+            {branch && (
+              <Link
+                to="/dashboard/branches"
+                className="flex items-center gap-1.5 text-muted-foreground hover:underline"
+              >
+                <Clock3 aria-hidden size={15} />
+                {hours?.label ?? "Set opening hours"}
+              </Link>
+            )}
+          </div>
+        </div>
+        <Link to={action.to} className={buttonVariants({ variant: "accent" })}>
+          {action.label}
+          <ArrowRight size={17} aria-hidden />
+        </Link>
+      </div>
       {(stats.isError || tree.isError) && (
         <p role="alert" className="mt-6 text-alert">
-          Some overview data could not refresh. Figures may be out of date.{" "}
+          Some data could not refresh. Figures may be out of date.{" "}
           <button
             className="underline"
             onClick={() => {
@@ -113,124 +139,186 @@ function Overview() {
           </button>
         </p>
       )}
-      <div className="mt-12 grid grid-cols-2 border-y border-hairline md:grid-cols-3">
-        <Stat label="Orders today" value={s ? String(s.orders) : "–"} />
-        <Stat
-          label="Order value today"
-          note="Includes unpaid orders"
-          value={s ? formatPrice(s.revenue, restaurant.currency) : "–"}
-          className="border-l border-hairline pl-4 md:pl-6"
-        />
-        <Stat
-          label="Open requests"
-          value={s ? String(requests) : "–"}
-          note={s && requests > 0 ? `${s.waiter} waiter · ${s.bill} bill` : s ? "All quiet" : ""}
-          accent={requests > 0}
-          className="col-span-2 border-t border-hairline md:col-span-1 md:border-t-0 md:border-l md:pl-6"
-        />
-      </div>
-
-      {s && (
-        <Link
-          to="/dashboard/orders"
-          aria-label="Today's orders by status"
-          className="group mt-5 flex flex-wrap items-center gap-2 text-xs"
+      {paid && restaurant.published && (
+        <section
+          aria-label="Service today"
+          className="mt-8 overflow-hidden rounded-xl border border-hairline bg-card"
         >
-          {(
-            [
-              ["new", "New", "bg-marigold text-ink"],
-              ["preparing", "Preparing", "bg-ink text-paper"],
-              ["served", "Served", "bg-teal-ink text-paper"],
-              ["cancelled", "Cancelled", "border border-hairline text-muted-foreground"],
-            ] as const
-          ).map(([k, label, cls]) => (
-            <span
-              key={k}
-              className={cn(
-                "rounded-full px-3 py-1",
-                s.byStatus[k] === 0 && k !== "served"
-                  ? "border border-hairline bg-transparent text-muted-foreground"
-                  : cls,
-              )}
+          <div className="grid grid-cols-2 sm:grid-cols-[1fr_1.35fr_1fr]">
+            <Stat
+              label="Orders today"
+              value={s ? String(s.orders) : "—"}
+              note={s ? s.byStatus.served + " served" : ""}
+            />
+            <Stat
+              label="Order value"
+              value={s ? formatPrice(s.revenue, restaurant.currency) : "—"}
+              note="Includes unpaid orders"
+              className="border-l border-hairline"
+            />
+            <Stat
+              label="Open requests"
+              value={s ? String(requests) : "—"}
+              note={
+                s && requests ? `${s.waiter} waiter · ${s.bill} bill` : s ? "No tables waiting" : ""
+              }
+              accent={requests > 0}
+              className="col-span-2 border-t border-hairline sm:col-span-1 sm:border-l sm:border-t-0"
+            />
+          </div>
+          {s && (
+            <Link
+              to="/dashboard/orders"
+              className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-hairline bg-mist/35 px-4 py-3 text-sm sm:px-6"
             >
-              {s.byStatus[k]} {label.toLowerCase()}
-            </span>
-          ))}
-          <span className="ml-1 text-muted-foreground transition-transform group-hover:translate-x-0.5">
-            Open the board →
-          </span>
-        </Link>
+              {(
+                [
+                  ["new", "New", "bg-marigold"],
+                  ["preparing", "Preparing", "bg-ink"],
+                  ["served", "Served", "bg-teal"],
+                  ["cancelled", "Cancelled", "bg-mist-deep"],
+                ] as const
+              ).map(([key, label, color]) => (
+                <span key={key} className="flex items-center gap-2">
+                  <span aria-hidden className={cn("size-2 rounded-full", color)} />
+                  {label} <strong className="tabular-nums">{s.byStatus[key]}</strong>
+                </span>
+              ))}
+              <ChevronRight className="ml-auto hidden sm:block" size={16} aria-hidden />
+            </Link>
+          )}
+        </section>
       )}
-
-      <div className="mt-14 grid gap-14 md:grid-cols-[1.3fr_1fr]">
-        {tree.data && s && !tree.isError && !stats.isError && (
+      <div className="mt-8 grid items-start gap-7 md:grid-cols-[1.1fr_1fr] xl:gap-12">
+        {ready && next ? (
           <section>
-            <div className="flex items-baseline justify-between">
-              <h2 className="text-3xl">Getting set up</h2>
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-2xl">Finish setup</h2>
               <span className="text-sm text-muted-foreground">
-                {doneCount} of {checklist.length}
+                {doneCount} of {checklist.length} done
               </span>
             </div>
-            <ul className="mt-5">
+            <div aria-hidden className="mt-4 flex gap-1">
+              {checklist.map((c, i) => (
+                <span
+                  key={c.label}
+                  className={cn(
+                    "h-1 flex-1 rounded-full",
+                    i < doneCount ? "bg-teal" : "bg-mist-deep",
+                  )}
+                />
+              ))}
+            </div>
+            <ul className="mt-3 divide-y divide-hairline">
               {checklist.map((c) => (
-                <li key={c.label} className="border-t border-hairline last:border-b">
-                  <Link to={c.to} className="group flex items-center gap-4 py-4">
+                <li key={c.label}>
+                  <Link to={c.to} className="group flex min-h-14 items-center gap-3 py-3">
                     <span
                       className={cn(
-                        "grid h-5 w-5 shrink-0 place-items-center rounded-full border text-[11px]",
-                        c.done ? "border-teal bg-teal-ink text-paper" : "border-mist-deep",
+                        "grid size-5 shrink-0 place-content-center rounded-full border",
+                        c.done ? "border-teal-ink bg-teal-ink text-paper" : "border-ink/35",
                       )}
                     >
-                      {c.done ? "✓" : ""}
+                      {c.done && (
+                        <>
+                          <Check size={13} aria-hidden />
+                          <span className="sr-only">Complete</span>
+                        </>
+                      )}
                     </span>
                     <span
                       className={cn(
-                        "flex-1",
-                        c.done && "text-muted-foreground line-through decoration-1",
+                        "grow group-hover:underline",
+                        c.done && "text-muted-foreground",
                       )}
                     >
                       {c.label}
                     </span>
-                    <span className="text-sm text-muted-foreground transition-transform group-hover:translate-x-0.5">
-                      →
-                    </span>
+                    <ChevronRight className="text-muted-foreground" size={16} aria-hidden />
                   </Link>
                 </li>
               ))}
             </ul>
           </section>
+        ) : (
+          <section>
+            <h2 className="text-2xl">Manage your restaurant</h2>
+            <div className="mt-4 divide-y divide-hairline border-y border-hairline">
+              {(
+                [
+                  { label: "Dishes & prices", to: "/dashboard/menu", Icon: Utensils },
+                  { label: "Menu design", to: "/dashboard/design", Icon: Palette },
+                  { label: "Opening hours", to: "/dashboard/branches", Icon: Clock3 },
+                  { label: "Restaurant details & staff", to: "/dashboard/profile", Icon: Store },
+                ] as const
+              ).map(({ label, to, Icon }) => (
+                <Link key={to} to={to} className="flex min-h-14 items-center gap-3 hover:underline">
+                  <Icon size={18} className="text-muted-foreground" aria-hidden />
+                  {label}
+                  <ChevronRight className="ml-auto text-muted-foreground" size={16} aria-hidden />
+                </Link>
+              ))}
+            </div>
+          </section>
         )}
-        <section>
-          <h2 className="text-3xl">Jump to</h2>
-          <div className="mt-5 flex flex-col items-start gap-4">
-            <Link
-              to="/m/$slug"
-              params={{ slug: restaurant.slug }}
-              target="_blank"
-              className={buttonVariants({ variant: "ink" })}
-            >
-              View your menu
-            </Link>
-            <Divider className="my-1" />
-            <Link to="/dashboard/menu" className={buttonVariants({ variant: "link" })}>
-              Edit dishes
-            </Link>
-            <Link to="/dashboard/orders" className={buttonVariants({ variant: "link" })}>
-              See orders
-            </Link>
-            <Link to="/dashboard/branches" className={buttonVariants({ variant: "link" })}>
-              Opening hours
-            </Link>
-            <Link to="/dashboard/profile" className={buttonVariants({ variant: "link" })}>
-              Logo & cover photo
-            </Link>
+        <section className="min-w-0 overflow-hidden rounded-xl border border-hairline bg-card">
+          {photo ? (
+            <img alt="" src={sized(photo, 920, 350)} className="h-32 w-full object-cover sm:h-36" />
+          ) : (
+            <div className="relative isolate flex h-28 items-center overflow-hidden bg-ink px-6">
+              <p className="font-display text-3xl text-paper">Your menu</p>
+              <ThaalMark className="absolute -right-9 size-52 rotate-12 opacity-95" />
+            </div>
+          )}
+          <div className="p-5">
+            <h2 className="text-xl">{photo ? "Your menu" : "Menu details"}</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {tree.data && !tree.isError
+                ? `${dishes.length} ${dishes.length === 1 ? "dish" : "dishes"} · ${dishes.filter((d) => d.is_sold_out).length} sold out`
+                : "Dishes and availability"}
+            </p>
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <Link
+                to="/dashboard/qr"
+                className={buttonVariants({ variant: "outline", size: "sm" })}
+              >
+                <QrCode size={16} aria-hidden />
+                QR codes
+              </Link>
+              {restaurant.published ? (
+                <Link
+                  to="/m/$slug"
+                  params={{ slug: restaurant.slug }}
+                  target="_blank"
+                  rel="noopener"
+                  className="inline-flex min-h-10 items-center gap-1 text-sm hover:underline"
+                >
+                  View menu
+                  <ArrowUpRight aria-hidden size={16} />
+                </Link>
+              ) : (
+                <Link to="/dashboard/design" className="text-sm hover:underline">
+                  Preview design
+                </Link>
+              )}
+            </div>
           </div>
         </section>
       </div>
+      {!paid && (
+        <Link
+          to="/dashboard/billing"
+          className="mt-7 flex items-center justify-between gap-3 border-t border-hairline py-5 text-sm hover:underline"
+        >
+          {intent === "pro" || intent === "business"
+            ? `Continue with ${intent === "pro" ? "Pro" : "Business"} · Review pricing and request activation`
+            : "Your free menu is browse-only. Compare plans for table ordering."}
+          <ArrowRight size={17} aria-hidden />
+        </Link>
+      )}
     </div>
   );
 }
-
 function Stat({
   label,
   value,
@@ -245,9 +333,14 @@ function Stat({
   className?: string;
 }) {
   return (
-    <div className={cn("py-6 pr-4", className)}>
+    <div className={cn("min-w-0 px-4 py-5 sm:px-6 sm:py-6", className)}>
       <p className="text-xs text-muted-foreground">{label}</p>
-      <p className={cn("mt-2 font-display text-4xl md:text-5xl", accent && "text-highlight")}>
+      <p
+        className={cn(
+          "mt-1 font-display text-[clamp(1.55rem,3vw,2.5rem)] [overflow-wrap:anywhere] tabular-nums",
+          accent && "text-highlight",
+        )}
+      >
         {value}
       </p>
       {note && <p className="mt-1 text-xs text-muted-foreground">{note}</p>}

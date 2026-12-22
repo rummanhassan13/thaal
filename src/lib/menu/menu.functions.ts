@@ -25,7 +25,7 @@ function publicClient() {
 /** Public, read-only: menu data for a published restaurant (RLS limits anon to published rows).
  * With a table token, the table's own branch is shown; otherwise the first branch. */
 export const getPublicMenu = createServerFn({ method: "GET" })
-  .inputValidator((input: { slug: string; table?: string | undefined }) =>
+  .validator((input: { slug: string; table?: string | undefined }) =>
     z
       .object({ slug: z.string().min(1).max(80), table: z.string().max(64).optional() })
       .parse(input),
@@ -43,16 +43,24 @@ export const getPublicMenu = createServerFn({ method: "GET" })
     if (data.table) {
       const { data: t } = await sb.rpc("resolve_table", { _token: data.table }).throwOnError();
       const hit = (t ?? []).find((x) => x.restaurant_slug === r.slug);
-      if (hit) branchId = hit.branch_id;
+      if (!hit) return null;
+      branchId = hit.branch_id;
     }
     const q = sb
       .from("branches")
       .select("id, name, address, timezone, opening_hours")
       .eq("restaurant_id", r.id);
-    const { data: branch } = branchId
-      ? await q.eq("id", branchId).maybeSingle().throwOnError()
-      : await q.order("sort").limit(1).maybeSingle().throwOnError();
-    if (!branch) return null;
+    const { data: branch } =
+      branchId && r.plan === "business"
+        ? await q.eq("id", branchId).maybeSingle().throwOnError()
+        : await q
+            .order("sort")
+            .order("created_at")
+            .order("id")
+            .limit(1)
+            .maybeSingle()
+            .throwOnError();
+    if (!branch || (branchId && branch.id !== branchId)) return null;
 
     const [{ data: themes }, { data: menus }] = await Promise.all([
       sb
@@ -68,6 +76,8 @@ export const getPublicMenu = createServerFn({ method: "GET" })
         .eq("branch_id", branch.id)
         .eq("active", true)
         .order("sort")
+        .order("created_at")
+        .order("id")
         .throwOnError(),
     ]);
     return buildPublicMenu(r, branch, pickTheme(themes ?? [], branch.id), menus ?? []);

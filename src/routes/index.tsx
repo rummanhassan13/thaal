@@ -1,25 +1,15 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import menuScreenshot from "../../docs/screenshots/guest-menu-mobile.jpg";
-import { motion } from "framer-motion";
+import { useState, useEffect } from "react";
+import { ArrowRight, CirclePlay, Check } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/thaal/primitives";
 import { SiteFooter, SiteNav } from "@/components/landing/SiteNav";
-import { MenuView, Phone } from "@/components/landing/DemoMenu";
-import { getPublicMenu } from "@/lib/menu/menu.functions";
+import { DemoMenu } from "@/components/landing/DemoMenu";
 import { HowItWorks } from "@/components/landing/HowItWorks";
 import { OwnerSide } from "@/components/landing/OwnerSide";
 import { Pricing } from "@/components/landing/Pricing";
-import { img } from "@/lib/unsplash";
-import { InstallBanner } from "@/components/thaal/InstallBanner";
+import { Rosette, ChamakPatti } from "@/components/landing/TruckArt";
 import { getRequestOrigin } from "@/lib/origin.functions";
-import {
-  Bird,
-  ChamakPatti,
-  Drift,
-  Paisley,
-  Reveal,
-  Rosette,
-  TilePattern,
-} from "@/components/landing/TruckArt";
 
 export const Route = createFileRoute("/")({
   head: ({ loaderData }) => {
@@ -44,149 +34,99 @@ export const Route = createFileRoute("/")({
       ],
     };
   },
-  loader: async () => {
-    const [sample, origin] = await Promise.all([
-      Promise.race([
-        getPublicMenu({ data: { slug: "lemon-and-rye" } }).catch(() => null),
-        new Promise<null>((resolve) => setTimeout(() => resolve(null), 2500)),
-      ]),
-      getRequestOrigin().catch(() => null),
-    ]);
-    const menu = sample?.menus.find((m) => m.id === sample.activeMenuId) ?? sample?.menus[0];
-    const demo = menu?.categories.some((c) => c.dishes.length) ? sample : null;
-    return { demo, origin };
-  },
+  loader: async () => ({ origin: await getRequestOrigin().catch(() => null) }),
   component: Landing,
 });
-
 function Landing() {
-  const { demo } = Route.useLoaderData();
+  const [open, setOpen] = useState(false);
+  const show = () => setOpen(true);
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get("demo") === "1") setOpen(true);
+  }, []);
   return (
-    <div className="overflow-x-clip">
-      <InstallBanner />
+    <div className="landing">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-paper focus:p-4"
+      >
+        Skip to content
+      </a>
       <SiteNav />
-      <section className="relative mx-auto grid max-w-7xl items-center gap-14 px-5 pt-10 pb-20 md:grid-cols-12 md:px-10 md:pt-16 md:pb-32">
-        <motion.div
-          className="md:col-span-7"
-          initial={false}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ type: "spring", stiffness: 120, damping: 20 }}
-        >
-          <p className="eyebrow mb-8">For restaurants, cafés and dhabas</p>
-          <h1 className="text-[2.9rem] leading-[0.98] sm:text-6xl lg:text-[5.6rem]">
-            QR menus and table ordering for <em>restaurants.</em>
-          </h1>
-          <p className="mt-8 max-w-md text-base text-muted-foreground md:text-lg">
-            Give guests one QR code to browse your photo menu for free. With Pro or Business, they
-            can order from the table and send tickets straight to your kitchen.
-          </p>
-          <div className="mt-10 flex flex-col items-start gap-5 sm:flex-row sm:items-center sm:gap-6">
-            <Link to="/signup" className={buttonVariants({ variant: "accent", size: "lg" })}>
-              Create your menu free
-            </Link>
-            {demo ? (
-              <Link
-                to="/m/$slug"
-                params={{ slug: demo.restaurant.slug }}
-                className={buttonVariants({ variant: "link" })}
-              >
-                See a live menu
-              </Link>
-            ) : (
-              <a href="#how" className={buttonVariants({ variant: "link" })}>
-                See how it works
-              </a>
-            )}
-          </div>
-          <p className="mt-5 text-sm text-muted-foreground">
-            Unlimited dishes and photos. No card needed.
-          </p>
-        </motion.div>
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-y-0 right-0 hidden w-1/2 md:block [mask-image:radial-gradient(ellipse_at_center,black_40%,transparent_75%)]"
-        >
-          <TilePattern className="h-full w-full opacity-[0.07]" />
-        </div>
-        <motion.div
-          className="relative md:col-span-5"
-          initial={false}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ type: "spring", stiffness: 90, damping: 18, delay: 0.1 }}
-        >
-          <div
-            aria-hidden
-            className="absolute -top-8 -right-24 hidden h-[560px] w-[380px] rounded-xl bg-marigold/40 bg-cover bg-center opacity-90 lg:block"
-            style={{ backgroundImage: `url("${img("1504674900247-0877df9cc836", 700, 900)}")` }}
-          />
-          <div className="relative">
-            <Phone>
-              {demo ? (
-                <MenuView data={demo} inPhone />
-              ) : (
-                <img
-                  src={menuScreenshot}
-                  alt="Sample photo menu for Lemon & Rye"
-                  className="h-full w-full bg-background object-cover object-top pt-8"
-                />
-              )}
-            </Phone>
-          </div>
-        </motion.div>
-      </section>
-
-      <div className="mx-auto max-w-7xl px-5 opacity-80 md:px-10">
-        <ChamakPatti />
-      </div>
-      <HowItWorks />
-      <div className="relative overflow-hidden bg-secondary/50">
-        <Drift
-          className="absolute -right-6 top-16 hidden w-24 opacity-20 lg:block"
-          range={30}
-          rotate={4}
-        >
-          <Bird className="w-full" />
-        </Drift>
-        <OwnerSide />
-      </div>
-      <div className="mx-auto max-w-7xl px-5 opacity-80 md:px-10">
-        <ChamakPatti />
-      </div>
-      <Pricing />
-
-      <section className="mx-auto max-w-7xl px-5 pb-24 md:px-10 md:pb-32">
-        <Reveal className="relative isolate grid items-end gap-10 overflow-hidden rounded-xl bg-ink p-8 text-paper md:grid-cols-12 md:p-16">
-          <ChamakPatti onDark className="absolute inset-x-0 top-0" />
-          <ChamakPatti onDark className="absolute inset-x-0 bottom-0 rotate-180" />
-          <Drift
-            className="absolute -bottom-24 -right-20 -z-10 w-52 opacity-20 md:-bottom-32 md:-left-24 md:right-auto md:w-80 md:opacity-25"
-            range={20}
-            rotate={10}
-          >
-            <Rosette className="w-full" />
-          </Drift>
-          <Drift
-            className="absolute bottom-8 right-1/3 -z-10 hidden w-20 opacity-30 md:block"
-            range={16}
-            rotate={6}
-          >
-            <Paisley className="w-full" />
-          </Drift>
-          <h2 className="text-5xl leading-[0.98] md:col-span-8 md:text-7xl">
-            Your menu online <br />
-            by tonight.
-          </h2>
-          <div className="md:col-span-4">
-            <p className="mb-6 text-sm text-paper/70">
-              Add your dishes and print your free menu QR code. Upgrade when you’re ready to take
-              table orders.
+      <main id="main">
+        <section className="site-width hero">
+          <div className="hero-copy">
+            <div className="flex items-center gap-2 text-sm font-semibold">
+              <Rosette className="size-7" /> QR menus for restaurants & cafés
+            </div>
+            <h1>
+              Your menu,
+              <br />
+              <span>
+                one scan
+                <svg viewBox="0 0 320 22" aria-hidden preserveAspectRatio="none">
+                  <path
+                    d="M4 18Q143 -2 315 12Q256 4 210 4Q106 -2 4 18"
+                    stroke="var(--marigold)"
+                    fill="var(--marigold)"
+                    strokeWidth="5"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </span>{" "}
+              away.
+            </h1>
+            <p className="mt-6 max-w-[28rem] text-[1.08rem] leading-[1.55] text-muted-foreground lg:mt-8 lg:text-xl">
+              Create a free photo menu guests can open with a QR code. Upgrade to let them order
+              from the table, straight to your kitchen.
             </p>
-            <Link to="/signup" className={buttonVariants({ variant: "accent", size: "lg" })}>
-              Create your menu free
+            <div className="hero-actions mt-7 flex flex-wrap items-center gap-x-6 gap-y-2 lg:mt-9">
+              <Link
+                to="/signup"
+                className={cn(
+                  buttonVariants({ variant: "accent", size: "lg" }),
+                  "gap-4 rounded-full px-6 font-bold",
+                )}
+              >
+                Create a free menu <ArrowRight size={19} />
+              </Link>
+              <button
+                onClick={show}
+                type="button"
+                className="flex min-h-12 items-center gap-2 font-semibold hover:underline hover:underline-offset-4"
+              >
+                <CirclePlay size={21} />
+                Try the demo
+              </button>
+            </div>
+            <p className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
+              <Check size={16} className="text-teal-ink" /> No credit card or app download needed.
+            </p>
+          </div>
+          <DemoMenu open={open} show={show} close={() => setOpen(false)} />
+        </section>
+        <div className="site-width">
+          <ChamakPatti />
+        </div>
+        <HowItWorks />
+        <div className="bg-mist/70">
+          <Pricing />
+        </div>
+        <OwnerSide show={show} />
+        <section className="bg-ink py-12 text-paper md:py-16">
+          <div className="site-width flex flex-wrap items-center justify-between gap-7">
+            <h2 className="text-4xl leading-none md:text-5xl">Ready to put your menu online?</h2>
+            <Link
+              to="/signup"
+              className={cn(
+                buttonVariants({ variant: "accent", size: "lg" }),
+                "rounded-full font-bold",
+              )}
+            >
+              Create a free menu <ArrowRight size={18} />
             </Link>
           </div>
-        </Reveal>
-      </section>
+        </section>
+      </main>
       <SiteFooter />
     </div>
   );
