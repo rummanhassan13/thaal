@@ -1,10 +1,11 @@
+import { Till } from "@/components/dashboard/PilotDesk";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { AnimatePresence } from "framer-motion";
 import { PillGroup, Toggle } from "@/components/thaal/primitives";
 import { useBranch } from "@/components/dashboard/BranchContext";
 import { ServiceFeed, Ticket, useLiveOps, useNow } from "@/components/dashboard/LiveOps";
-import { BOARD, nextStatus, unlockChime, type Order } from "@/lib/dashboard/orders";
+import { BOARD, nextStatus, playChime, unlockChime, type Order } from "@/lib/dashboard/orders";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/dashboard/orders")({
@@ -28,12 +29,23 @@ function OrdersPage() {
   const { restaurant } = Route.useRouteContext();
   const { branch } = useBranch();
   const branchId = branch?.id ?? "";
+  const [search, find] = useState("");
   const [chime, setChime] = useState(false);
   const [kitchen, setKitchen] = useState(false);
   const [tab, setTab] = useState<Tab>("new");
   const now = useNow();
-  const { orders, loading, failed, retry, live, requests, fresh, updateOrder, resolveRequest } =
-    useLiveOps(branchId, { chime });
+  const {
+    orders,
+    lastSync,
+    loading,
+    failed,
+    retry,
+    live,
+    requests,
+    fresh,
+    updateOrder,
+    resolveRequest,
+  } = useLiveOps(branchId, { chime });
 
   useEffect(() => {
     setChime(localStorage.getItem("thaal.chime") === "1");
@@ -65,7 +77,15 @@ function OrdersPage() {
   };
 
   const col = (s: Order["status"]) => {
-    const list = orders.filter((o) => o.status === s);
+    const list = orders.filter(
+      (o) =>
+        o.status === s &&
+        (kitchen ||
+          [o.id, o.table_label, ...o.order_items.map((i) => i.name)]
+            .join(" ")
+            .toLowerCase()
+            .includes(search.trim().toLowerCase())),
+    );
     return s === "served" ? list.reverse() : list;
   };
   const openReq = requests.filter((r) => r.status === "open").length;
@@ -74,8 +94,15 @@ function OrdersPage() {
       const n = nextStatus(o.status);
       if (n) updateOrder.mutate({ order: o, branch: branchId, patch: { status: n } });
     },
-    onCancel: () =>
-      updateOrder.mutate({ order: o, branch: branchId, patch: { status: "cancelled" } }),
+    onCancel:
+      restaurant.role !== "owner"
+        ? undefined
+        : (cancel_reason: string) =>
+            updateOrder.mutate({
+              order: o,
+              branch: branchId,
+              patch: { status: "cancelled", cancel_reason },
+            }),
     onPaid: () =>
       updateOrder.mutate({ order: o, branch: branchId, patch: { payment_status: "paid" } }),
   });
@@ -149,11 +176,20 @@ function OrdersPage() {
   );
 
   const controls = (
-    <div className="flex items-center gap-5 text-sm">
+    <div className="flex flex-wrap items-center gap-5 text-sm">
       <label className="flex items-center gap-2 text-muted-foreground">
         <Toggle checked={chime} onChange={toggleChime} label="Soft chime for new orders" />
         <span>Chime</span>
       </label>
+      <button
+        className="underline"
+        onClick={() => {
+          unlockChime();
+          setTimeout(playChime, 150);
+        }}
+      >
+        Test sound
+      </button>
       {!kitchen && (
         <button
           type="button"
@@ -220,6 +256,26 @@ function OrdersPage() {
         {controls}
       </div>
 
+      {branch && restaurant.role === "owner" && (
+        <Till key={branch.id} branch={branch.id} zone={branch.timezone} />
+      )}
+      <p className="mt-3 text-xs text-muted-foreground">
+        Last ticket sync ·{" "}
+        {lastSync ? new Date(lastSync).toLocaleTimeString() : "Waiting for connection"}
+      </p>
+      <input
+        aria-label="Search board"
+        className="my-4 w-full rounded-lg border border-hairline bg-card p-3"
+        type="search"
+        value={search}
+        onChange={(e) => find(e.target.value)}
+        placeholder="Search visible tickets by table, dish or order ID"
+      />
+      {search && (
+        <button className="underline" onClick={() => find("")}>
+          Clear filter to see all orders
+        </button>
+      )}
       {notice}
 
       {/* Mobile: tabs */}

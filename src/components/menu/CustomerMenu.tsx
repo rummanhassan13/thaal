@@ -1,17 +1,10 @@
+import { pilot, pricedItems } from "@/lib/pilot";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion, useAnimationControls, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
 import { PillGroup, Tag } from "@/components/thaal/primitives";
 import { supabase } from "@/integrations/supabase/client";
-import {
-  addLine,
-  cartCount,
-  cartTotal,
-  setLineNote,
-  setQty,
-  toOrderItems,
-  type CartLine,
-} from "@/lib/menu/cart";
+import { addLine, cartCount, cartTotal, setLineNote, setQty, type CartLine } from "@/lib/menu/cart";
 import { planFeatures } from "@/lib/plan";
 import { openState } from "@/lib/menu/hours";
 import { localClock, pickActiveMenu } from "@/lib/menu/schedule";
@@ -132,7 +125,16 @@ export function CustomerMenu({ data, table }: { data: PublicMenuData; table: str
       });
   }, [table, branchId]);
   const ordersOn = planFeatures(r.plan).ordering;
-  const canOrder = !!tableLabel && ordersOn && !peeking;
+  const scheduled =
+    !!activeMenu &&
+    (!activeMenu.schedules.length ||
+      pickActiveMenu(
+        data.menus.map((m, i) => ({ id: m.id, sort: i })),
+        schedules,
+        clock,
+        true,
+      ) !== null);
+  const canOrder = scheduled && hours.open && !!tableLabel && ordersOn && !peeking;
   const blockedReason = !table
     ? "Scan the code on your table to order."
     : !tableChecked
@@ -141,9 +143,11 @@ export function CustomerMenu({ data, table }: { data: PublicMenuData; table: str
         ? "We couldn't find that table. Ask the staff?"
         : !ordersOn
           ? "Order with the staff — they'll sort you out."
-          : peeking
-            ? `This is the ${shownMenu?.name} menu. Ordering's from ${activeMenu?.name} right now.`
-            : "Sold out, sorry.";
+          : !hours.open || !scheduled
+            ? "Ordering is closed right now."
+            : peeking
+              ? `This is the ${shownMenu?.name} menu. Ordering's from ${activeMenu?.name} right now.`
+              : "Sold out, sorry.";
 
   // --- events ---
   useEffect(() => {
@@ -199,17 +203,75 @@ export function CustomerMenu({ data, table }: { data: PublicMenuData; table: str
   };
 
   // --- placed order ---
-  const orderKey = `thaal:order:${r.slug}`;
+  const orderKey = `thaal:order:${scope}`;
+  const [history, setHistory] = useState<StoredOrder[]>([]);
+  const pendingKey = cartKey + ":pending";
+  const pending = useRef(false);
+  useEffect(() => {
+    try {
+      setHistory(JSON.parse(localStorage.getItem(orderKey + ":history") || "[]"));
+    } catch {
+      /* optional history */
+    }
+  }, [orderKey]);
   const [order, setOrder] = useState<StoredOrder | null>(null);
   const [statusOpen, setStatusOpen] = useState(false);
   useEffect(() => {
     try {
       const s = localStorage.getItem(orderKey);
       if (s) setOrder(JSON.parse(s));
+      else {
+        const old = localStorage.getItem("thaal:order:" + r.slug);
+        if (old) {
+          const previous = JSON.parse(old);
+          localStorage.setItem(orderKey, old);
+          localStorage.removeItem("thaal:order:" + r.slug);
+          setOrder(previous);
+        }
+      }
     } catch {
       /* ignore */
     }
-  }, [orderKey]);
+  }, [orderKey, r.slug]);
+  // Look up a lost acknowledgement even when service ended during the outage.
+  useEffect(() => {
+    let active = true;
+    async function recover() {
+      try {
+        const raw = sessionStorage.getItem(pendingKey);
+        if (!table || !raw || pending.current) return;
+        const { data } = await pilot.rpc("find_receipt", {
+          p_key: JSON.parse(raw).p_key,
+          p_branch: branchId,
+          p_table: table,
+        });
+        const receipt = data?.[0];
+        if (!active || !receipt || pending.current || sessionStorage.getItem(pendingKey) !== raw)
+          return;
+        setOrder(receipt);
+        setStatusOpen(true);
+        setCartOpen(false);
+        setLines([]);
+        sessionStorage.removeItem(pendingKey);
+        sessionStorage.removeItem(cartKey);
+        localStorage.setItem(orderKey, JSON.stringify(receipt));
+        const prior: StoredOrder[] = JSON.parse(
+          localStorage.getItem(orderKey + ":history") || "[]",
+        );
+        const recent = [receipt, ...prior.filter((o) => o.id !== receipt.id)].slice(0, 5);
+        setHistory(recent);
+        localStorage.setItem(orderKey + ":history", JSON.stringify(recent));
+      } catch {
+        /* Keep the same request ID for a manual retry. */
+      }
+    }
+    void recover();
+    window.addEventListener("online", recover);
+    return () => {
+      active = false;
+      window.removeEventListener("online", recover);
+    };
+  }, [branchId, table, pendingKey, cartKey, orderKey]);
   const { info, missing, reconnecting } = useOrderStatus(order);
   useEffect(() => {
     if (missing) {
@@ -224,7 +286,9 @@ export function CustomerMenu({ data, table }: { data: PublicMenuData; table: str
   }, [missing, orderKey]);
 
   const place = async (note: string) => {
-    if (!table || placing || !lines.length) return;
+    if (!table || placing || pending.current || !lines.length) return;
+    if (!navigator.onLine) return setPlaceError("Offline. Reconnect to confirm this order.");
+    if (!hours.open || !scheduled) return setPlaceError("Ordering is closed right now.");
     if (!ordersOn || !tableLabel)
       return setPlaceError("Scan your table code again to confirm your order.");
     const dishes = activeMenu?.categories.flatMap((category) => category.dishes) ?? [];
@@ -241,33 +305,63 @@ export function CustomerMenu({ data, table }: { data: PublicMenuData; table: str
         );
       }
     }
+    pending.current = true;
     setPlacing(true);
     setPlaceError(null);
-    const { data: res, error } = await supabase.rpc("place_order", {
-      p_branch_id: branchId,
-      p_table: table,
-      p_items: toOrderItems(lines),
-      p_payment_method: "counter",
-      ...(note ? { p_note: note } : {}),
-    });
-    setPlacing(false);
-    const row = res?.[0];
-    if (error || !row)
-      return setPlaceError(
-        error?.code === "P0001"
-          ? error.message
-          : "We couldn’t confirm this order. Check with staff before sending it again.",
-      );
-    const stored = { id: row.order_id, token: row.tracking_token };
-    setOrder(stored);
     try {
-      localStorage.setItem(orderKey, JSON.stringify(stored));
+      const prior = sessionStorage.getItem(pendingKey);
+      const payload = {
+        p_branch: branchId,
+        p_table: table,
+        p_items: pricedItems(lines),
+        p_note: note || null,
+        p_currency: cur,
+      };
+      const request = prior ? JSON.parse(prior) : { ...payload, p_key: crypto.randomUUID() };
+      if (
+        prior &&
+        JSON.stringify(request) !== JSON.stringify({ ...payload, p_key: request.p_key })
+      ) {
+        if (
+          !window.confirm(
+            "Your last order is unconfirmed. Check with staff first. Have they confirmed it was NOT received?",
+          )
+        )
+          return;
+        sessionStorage.removeItem(pendingKey);
+        return setPlaceError("Review the new basket before sending.");
+      }
+      sessionStorage.setItem(pendingKey, JSON.stringify(request));
+      const { data: res, error } = await pilot.rpc("checkout", request);
+      const row = res?.[0];
+      if (error?.code === "P0001") {
+        sessionStorage.removeItem(pendingKey);
+        return setPlaceError(error.message);
+      }
+      if (!row || error) throw new Error();
+      const stored = { id: row.order_id, token: row.tracking_token };
+      setOrder(stored);
+      try {
+        localStorage.setItem(orderKey, JSON.stringify(stored));
+        const recent = [stored, ...history.filter((o) => o.id !== stored.id)].slice(0, 5);
+        setHistory(recent);
+        localStorage.setItem(orderKey + ":history", JSON.stringify(recent));
+      } catch {
+        /* ignore */
+      }
+      sessionStorage.removeItem(cartKey);
+      sessionStorage.removeItem(pendingKey);
+      setLines([]);
+      setCartOpen(false);
+      setStatusOpen(true);
     } catch {
-      /* ignore */
+      setPlaceError(
+        "Order unconfirmed. Keep this tab open and retry the same basket or check with staff.",
+      );
+    } finally {
+      pending.current = false;
+      setPlacing(false);
     }
-    setLines([]);
-    setCartOpen(false);
-    setStatusOpen(true);
   };
   const newOrder = () => {
     setOrder(null);
@@ -429,6 +523,23 @@ export function CustomerMenu({ data, table }: { data: PublicMenuData; table: str
           </div>
         </header>
 
+        {history.length > 0 && (
+          <details className="mx-5 mt-4 text-sm">
+            <summary>Recent orders at this table</summary>
+            {history.map((o, i) => (
+              <button
+                className="mr-4 py-3 underline"
+                key={o.id}
+                onClick={() => {
+                  setOrder(o);
+                  setStatusOpen(true);
+                }}
+              >
+                {i === 0 ? "Latest" : "Order"} · {o.id.slice(0, 6)}
+              </button>
+            ))}
+          </details>
+        )}
         {/* Menu label + switcher + table note */}
         <div className="mt-6 border-t border-hairline px-5 pt-4 text-xs">
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
@@ -472,8 +583,11 @@ export function CustomerMenu({ data, table }: { data: PublicMenuData; table: str
               Just browsing? Scan the code on your table to order.
             </p>
           )}
-          {table && tableChecked && tableLabel && ordersOn && !peeking && (
+          {table && tableChecked && canOrder && (
             <p className="mt-3 text-muted-foreground">Table {tableLabel}. Hungry? Start here.</p>
+          )}
+          {table && tableLabel && ordersOn && (!hours.open || !scheduled) && (
+            <p className="mt-3 text-alert">Ordering is closed. You can still browse.</p>
           )}
           {table && tableChecked && !tableLabel && (
             <p className="mt-3 text-alert">We couldn't find that table. Ask the staff?</p>

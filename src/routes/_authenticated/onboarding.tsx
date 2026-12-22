@@ -1,3 +1,5 @@
+import { pilot } from "@/lib/pilot";
+import { JoinTeam } from "@/components/dashboard/Team";
 import { useEffect, useState } from "react";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { motion } from "framer-motion";
@@ -59,30 +61,14 @@ function Onboarding() {
     if (available === false) return setError("That link is taken. Try another.");
     setBusy(true);
     try {
-      const { data: auth } = await supabase.auth.getUser();
-      const { data: r, error: e1 } = await supabase
-        .from("restaurants")
-        .insert({ name: name.trim(), slug, currency, owner_id: auth.user!.id })
-        .select("id")
-        .single();
-      if (e1) throw e1;
-      const { data: b, error: e2 } = await supabase
-        .from("branches")
-        .insert({
-          restaurant_id: r.id,
-          name: branch.trim(),
-          slug: slugify(branch) || "main",
-          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        })
-        .select("id")
-        .single();
-      if (e2) throw e2;
-      const { error: e3 } = await supabase.from("themes").insert({ restaurant_id: r.id });
-      if (e3) throw e3;
-      const { error: e4 } = await supabase
-        .from("menus")
-        .insert({ branch_id: b.id, name: "All day" });
-      if (e4) throw e4;
+      const { error } = await pilot.rpc("start_restaurant", {
+        p_name: name.trim(),
+        p_slug: slug,
+        p_currency: currency,
+        p_branch: branch.trim(),
+        p_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      });
+      if (error) throw error;
       navigate({ to: "/dashboard" });
     } catch (err) {
       const msg =
@@ -95,6 +81,9 @@ function Onboarding() {
   return (
     <div className="min-h-screen px-6 py-6 md:px-14">
       <Wordmark />
+      <div className="mx-auto mt-8 max-w-lg">
+        <JoinTeam />
+      </div>
       <motion.form
         onSubmit={submit}
         initial={{ opacity: 0, y: 12 }}
@@ -113,7 +102,7 @@ function Onboarding() {
           />
           <div>
             <Input
-              label="Menu link"
+              label="Permanent menu link"
               value={slug}
               onChange={(e) => {
                 setSlugTouched(true);

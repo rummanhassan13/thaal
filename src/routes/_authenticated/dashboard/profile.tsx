@@ -1,11 +1,12 @@
+import { Team } from "@/components/dashboard/Team";
 import { menuOrigin } from "@/lib/qr/tables";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Button, Divider, Input, Toggle } from "@/components/thaal/primitives";
 import { ImagePicker } from "@/components/dashboard/ImagePicker";
 import { supabase } from "@/integrations/supabase/client";
-import { CURRENCIES, slugify } from "@/lib/restaurant";
+import { CURRENCIES } from "@/lib/restaurant";
 import { errMsg } from "@/lib/dashboard/menu-data";
 
 export const Route = createFileRoute("/_authenticated/dashboard/profile")({
@@ -33,24 +34,9 @@ function Profile() {
     cover_url: r.cover_url,
   });
   const [published, setPublished] = useState(r.published);
-  const [available, setAvailable] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
-
-  useEffect(() => {
-    setAvailable(null);
-    if (form.slug === r.slug || form.slug.length < 2) return undefined;
-    let current = true;
-    const t = setTimeout(async () => {
-      const { data, error } = await supabase.rpc("slug_available", { _slug: form.slug });
-      if (current && !error) setAvailable(!!data);
-    }, 300);
-    return () => {
-      current = false;
-      clearTimeout(t);
-    };
-  }, [form.slug, r.slug]);
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -58,20 +44,12 @@ function Profile() {
       toast.error("Your restaurant needs a name.");
       return;
     }
-    if (form.slug.length < 2) {
-      toast.error("Your menu link is too short.");
-      return;
-    }
-    if (available === false) {
-      toast.error("That link is taken. Try another.");
-      return;
-    }
     setBusy(true);
     const { error } = await supabase
       .from("restaurants")
       .update({
         name: form.name.trim(),
-        slug: form.slug,
+
         description: form.description.trim() || null,
         currency: form.currency,
         logo_url: form.logo_url,
@@ -129,16 +107,10 @@ function Profile() {
           onChange={(e) => set("name", e.target.value)}
         />
         <div>
-          <Input
-            label="Menu link"
-            value={form.slug}
-            onChange={(e) => set("slug", slugify(e.target.value))}
-          />
+          <Input label="Menu link" value={form.slug} readOnly />
           <p className="mt-1.5 text-xs text-muted-foreground">
             {menuOrigin()}/m/<span className="text-foreground">{form.slug}</span>
-            {available === true && <span className="ml-2 text-teal-ink">available</span>}
-            {available === false && <span className="ml-2 text-alert">taken</span>}
-            {form.slug !== r.slug && <span className="ml-2">· old QR codes will stop working</span>}
+            <span className="block">Permanent link for printed QR codes.</span>
           </p>
         </div>
         <label className="block">
@@ -193,6 +165,7 @@ function Profile() {
           {busy ? "Saving…" : "Save changes"}
         </Button>
       </form>
+      <Team id={r.id} />
     </div>
   );
 }

@@ -9,6 +9,7 @@ export type StoredOrder = { id: string; token: string };
 type Status = "new" | "preparing" | "served" | "cancelled";
 type OrderInfo = {
   status: Status;
+  paid?: boolean;
   total: number;
   table_label: string | null;
   items: { dish_id: string | null; name: string; qty: number }[];
@@ -49,6 +50,7 @@ export function useOrderStatus(order: StoredOrder | null) {
         const info = row
           ? {
               status: row.status,
+              paid: row.payment_status === "paid",
               total: Number(row.total),
               table_label: row.table_label,
               items: (row.items as OrderInfo["items"]) ?? [],
@@ -157,7 +159,11 @@ export function OrderStatusSheet({
           </ul>
           <div className="mt-3 flex justify-between border-t border-hairline pt-3 text-sm">
             <span className="text-muted-foreground">
-              {info.status === "cancelled" ? "Cancelled order total" : "Total · pay at the counter"}
+              {info.status === "cancelled"
+                ? "Cancelled order total"
+                : info.paid
+                  ? "Payment recorded"
+                  : "Total · pay at the counter"}
             </span>
             <span className="tabular-nums">{formatPrice(info.total, currency)}</span>
           </div>

@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { buttonVariants, Divider } from "@/components/thaal/primitives";
 import { useBranch } from "@/components/dashboard/BranchContext";
-import { supabase } from "@/integrations/supabase/client";
+import { pilot } from "@/lib/pilot";
 import { menuTreeQuery } from "@/lib/dashboard/menu-data";
 import { formatPrice } from "@/lib/menu/types";
 import { reportWindow } from "@/lib/dashboard/report-window";
@@ -17,7 +17,8 @@ function greeting() {
 }
 
 function Overview() {
-  const { restaurant } = Route.useRouteContext();
+  const { restaurant, user } = Route.useRouteContext();
+  const intent = localStorage.getItem("thaal.intent") ?? user.user_metadata?.["requested_plan"];
   const { branch } = useBranch();
   const branchId = branch?.id ?? "";
 
@@ -27,37 +28,11 @@ function Overview() {
     refetchInterval: 30_000,
     queryFn: async () => {
       const { from } = reportWindow(branch!.timezone, 1);
-      const [orders, requests, tables] = await Promise.all([
-        supabase
-          .from("orders")
-          .select("total, status")
-          .eq("branch_id", branchId)
-          .gte("created_at", from),
-        supabase
-          .from("service_requests")
-          .select("type")
-          .eq("branch_id", branchId)
-          .eq("status", "open"),
-        supabase
-          .from("tables")
-          .select("id", { count: "exact", head: true })
-          .eq("branch_id", branchId),
-      ]);
-      for (const result of [orders, requests, tables]) if (result.error) throw result.error;
-      const live = (orders.data ?? []).filter((o) => o.status !== "cancelled");
-      return {
-        orders: live.length,
-        revenue: live.reduce((s, o) => s + Number(o.total), 0),
-        waiter: (requests.data ?? []).filter((r) => r.type === "waiter").length,
-        byStatus: {
-          new: live.filter((o) => o.status === "new").length,
-          preparing: live.filter((o) => o.status === "preparing").length,
-          served: live.filter((o) => o.status === "served").length,
-          cancelled: (orders.data ?? []).length - live.length,
-        },
-        bill: (requests.data ?? []).filter((r) => r.type === "bill").length,
-        tables: tables.count ?? 0,
-      };
+      const { data } = await pilot
+        .rpc("overview_totals", { p_branch: branchId, p_from: from })
+        .throwOnError();
+      if (!data) throw Error("Overview unavailable");
+      return data;
     },
   });
   const tree = useQuery({ ...menuTreeQuery(branchId), enabled: !!branchId });
@@ -89,6 +64,15 @@ function Overview() {
 
   return (
     <div className="max-w-5xl">
+      {restaurant.plan === "free" && (intent === "pro" || intent === "business") && (
+        <Link
+          className="mb-6 block rounded-lg bg-secondary p-4 text-sm underline"
+          to="/dashboard/billing"
+        >
+          Continue with {intent === "pro" ? "Pro" : "Business"} · Review pricing and request
+          activation
+        </Link>
+      )}
       <p className="eyebrow">Overview{branch ? ` · ${branch.name}` : ""}</p>
       <h1 className="mt-3 text-5xl leading-[0.95] md:text-7xl">
         {greeting()}, {restaurant.name}.

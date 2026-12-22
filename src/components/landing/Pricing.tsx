@@ -19,6 +19,7 @@ export function Pricing() {
           p.id === "free" ? (
             <Link
               to="/signup"
+              onClick={() => localStorage.removeItem("thaal.intent")}
               className={cn(buttonVariants({ variant: "outline" }), "mt-10 w-full")}
             >
               Start free
@@ -26,6 +27,7 @@ export function Pricing() {
           ) : (
             <Link
               to="/dashboard/billing"
+              onClick={() => localStorage.setItem("thaal.intent", p.id)}
               className={cn(
                 buttonVariants({ variant: p.highlight ? "accent" : "outline" }),
                 "mt-10 w-full",

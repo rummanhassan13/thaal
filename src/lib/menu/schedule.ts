@@ -1,9 +1,18 @@
-export type Schedule = { menu_id: string; weekdays: number[]; start_time: string; end_time: string };
+export type Schedule = {
+  menu_id: string;
+  weekdays: number[];
+  start_time: string;
+  end_time: string;
+};
 
 /** Weekday (0=Sun) and "HH:MM" for a given instant in an IANA timezone. */
 export function localClock(now: Date, timeZone: string): { weekday: number; time: string } {
   const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone, weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    timeZone,
+    weekday: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
   }).formatToParts(now);
   const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
   const weekday = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(get("weekday"));
@@ -20,6 +29,7 @@ export function pickActiveMenu(
   menus: { id: string; sort: number }[],
   schedules: Schedule[],
   clock: { weekday: number; time: string },
+  strict = false,
 ): string | null {
   const sorted = [...menus].sort((a, b) => a.sort - b.sort);
   const t = clock.time;
@@ -36,5 +46,5 @@ export function pickActiveMenu(
     if (hit) return m.id;
   }
   const unscheduled = sorted.find((m) => !schedules.some((s) => s.menu_id === m.id));
-  return unscheduled?.id ?? sorted[0]?.id ?? null;
+  return unscheduled?.id ?? (strict ? null : (sorted[0]?.id ?? null));
 }

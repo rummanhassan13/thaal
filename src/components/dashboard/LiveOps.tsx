@@ -122,7 +122,7 @@ export function useLiveOps(branchId: string, opts: { chime?: boolean } = {}) {
     }: {
       order: Order;
       branch: string;
-      patch: { status: OrderStatus } | { payment_status: "paid" };
+      patch: { status: OrderStatus; cancel_reason?: string } | { payment_status: "paid" };
     }) => {
       const { data, error } = await supabase
         .from("orders")
@@ -165,6 +165,7 @@ export function useLiveOps(branchId: string, opts: { chime?: boolean } = {}) {
   });
 
   return {
+    lastSync: orders.dataUpdatedAt,
     orders: orders.data ?? [],
     requests: requests.data ?? [],
     fresh,
@@ -196,7 +197,7 @@ export function Ticket({
   fresh: boolean;
   big?: boolean;
   onAdvance: () => void;
-  onCancel: () => void;
+  onCancel: ((reason: string) => void) | undefined;
   onPaid: () => void;
 }) {
   const [confirm, setConfirm] = useState(false);
@@ -228,6 +229,7 @@ export function Ticket({
             late ? "text-alert" : "text-muted-foreground",
           )}
         >
+          {late ? "Overdue · " : ""}
           {timeAgo(order.created_at, now)}
         </span>
       </header>
@@ -298,7 +300,9 @@ export function Ticket({
         ) : (
           <span />
         )}
-        {order.status !== "served" &&
+        {onCancel &&
+          order.payment_status === "unpaid" &&
+          order.status !== "served" &&
           (confirm ? (
             <span className="flex gap-3">
               <button
@@ -308,7 +312,15 @@ export function Ticket({
               >
                 Keep
               </button>
-              <button type="button" onClick={onCancel} className="py-2 font-medium text-alert">
+              <button
+                type="button"
+                onClick={() => {
+                  const reason = prompt("Cancellation reason (3–200 characters)")?.trim();
+                  if (reason && reason.length >= 3 && reason.length <= 200) onCancel(reason);
+                  else if (reason) toast.error("Enter 3–200 characters.");
+                }}
+                className="py-2 font-medium text-alert"
+              >
                 Yes, cancel
               </button>
             </span>

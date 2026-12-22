@@ -1,3 +1,4 @@
+import { PilotDesk } from "@/components/dashboard/PilotDesk";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -272,6 +273,9 @@ function BillingPage() {
         </section>
       )}
 
+      {isOwner && (
+        <PilotDesk id={restaurant.id} pending={!!pending} refresh={() => void reqs.refetch()} />
+      )}
       <BottomSheet
         open={isOwner && !!want && !pending && reqs.isSuccess}
         onClose={() => setWant(null)}
